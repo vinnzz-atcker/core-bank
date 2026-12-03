@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 
 const dbPath = path.join(process.cwd(), 'data', 'db.json');
 
@@ -55,47 +56,89 @@ export interface DbData {
   notifications?: BankNotification[];
 }
 
-// In-memory cache fallback for Vercel serverless environment
-let memoryDb: DbData | null = null;
+const DEFAULT_DB: DbData = {
+  users: [{ account_number: 'admin', name: 'Global', password: 'bank', balance: 0 }],
+  banks: [
+    { id: 'bca', name: 'BCA', url: 'https://www.bca.co.id' },
+    { id: 'mandiri', name: 'Bank Mandiri', url: 'https://bankmandiri.co.id' },
+    { id: 'bri', name: 'BRI', url: 'https://bri.co.id' },
+    { id: 'bni', name: 'BNI', url: 'https://www.bni.co.id' },
+    { id: 'bsi', name: 'BSI', url: 'https://www.bankbsi.co.id' },
+    { id: 'ocbc', name: 'OCBC', url: 'https://www.ocbc.id' },
+    { id: 'deutsche', name: 'Deutsche Bank', url: 'https://www.db.com' },
+    { id: 'core-bank', name: 'Core Bank', url: 'https://www.bi.go.id' },
+  ],
+};
 
-const loadDb = () => {
+// In-memory cache fallback for environments without fs write & without DATABASE_URL
+let memoryDb: DbData | null = null;
+let tableInitialized = false;
+
+const loadLocalFileDb = (): DbData => {
   try {
     const fileContents = fs.readFileSync(dbPath, 'utf8');
     memoryDb = JSON.parse(fileContents);
     return memoryDb!;
   } catch {
     if (memoryDb) return memoryDb;
-    // Fallback if fs fails on Vercel
-    memoryDb = {
-      users: [
-        { account_number: "admin", name: "boy", password: "bank", balance: 2824335 }
-      ],
-      banks: [
-        { id: "bca", name: "BCA", url: "https://www.bca.co.id" },
-        { id: "mandiri", name: "Bank Mandiri", url: "https://bankmandiri.co.id" },
-        { id: "bri", name: "BRI", url: "https://bri.co.id" },
-        { id: "bni", name: "BNI", url: "https://www.bni.co.id" },
-        { id: "bsi", name: "BSI", url: "https://www.bankbsi.co.id" },
-        { id: "ocbc", name: "OCBC", url: "https://www.ocbc.id" },
-        { id: "deutsche", name: "Deutsche Bank", url: "https://www.db.com" },
-        { id: "core-bank", name: "Core Bank", url: "https://www.bi.go.id" }
-      ]
-    };
+    memoryDb = structuredClone(DEFAULT_DB);
+    return memoryDb;
   }
-  return memoryDb!;
 };
 
-const saveDb = (db: DbData) => {
-  memoryDb = db; // Always save to memory
+const getSql = () => {
+  const url = process.env.DATABASE_URL;
+  if (!url) return null;
+  return neon(url);
+};
+
+const ensureNeonTable = async (sql: NeonQueryFunction<false, false>) => {
+  if (tableInitialized) return;
+  await sql`
+    CREATE TABLE IF NOT EXISTS app_state (
+      id TEXT PRIMARY KEY,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  tableInitialized = true;
+};
+
+export const getDb = async (): Promise<DbData> => {
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonTable(sql);
+    const rows = (await sql`SELECT data FROM app_state WHERE id = 'main' LIMIT 1`) as { data: DbData }[];
+    if (rows.length > 0 && rows[0]?.data) {
+      return rows[0].data;
+    }
+    const seed = loadLocalFileDb();
+    await sql`
+      INSERT INTO app_state (id, data, updated_at)
+      VALUES ('main', ${JSON.stringify(seed)}::jsonb, NOW())
+      ON CONFLICT (id) DO NOTHING
+    `;
+    return seed;
+  }
+  return loadLocalFileDb();
+};
+
+const saveDb = async (db: DbData): Promise<void> => {
+  memoryDb = db;
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonTable(sql);
+    await sql`
+      INSERT INTO app_state (id, data, updated_at)
+      VALUES ('main', ${JSON.stringify(db)}::jsonb, NOW())
+      ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+    `;
+  }
   try {
     fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
   } catch {
     // Ignore write errors on Vercel Serverless (read-only file system)
   }
-};
-
-export const getDb = () => {
-  return loadDb();
 };
 
 export const findUserIndex = (db: { users: User[] }, accountNumber: string) => {
@@ -113,22 +156,22 @@ const resolveBankBalance = (user: User, bankName?: string): number => {
   return bankName === 'BCA' ? user.balance : 0;
 };
 
-export const getBalanceDb = (accountNumber: string, bankName?: string): number | null => {
-  const db = getDb();
+export const getBalanceDb = async (accountNumber: string, bankName?: string): Promise<number | null> => {
+  const db = await getDb();
   const userIndex = findUserIndex(db, accountNumber);
   if (userIndex === -1) return null;
   return resolveBankBalance(db.users[userIndex], bankName);
 };
 
-export const updateBalance = (
+export const updateBalance = async (
   accountNumber: string,
   amount: number,
   type: 'transfer' | 'remittance' | 'deposit',
   bankName?: string
 ) => {
-  const db = getDb();
+  const db = await getDb();
   const userIndex = findUserIndex(db, accountNumber);
-  
+
   if (userIndex !== -1) {
     const user = db.users[userIndex];
     if (bankName) {
@@ -149,7 +192,7 @@ export const updateBalance = (
       if (bankName === 'BCA') {
         user.balance = nextBal;
       }
-      saveDb(db);
+      await saveDb(db);
       return { ...user, balance: nextBal };
     } else {
       if (type === 'deposit') {
@@ -157,15 +200,15 @@ export const updateBalance = (
       } else {
         user.balance -= amount;
       }
-      saveDb(db);
+      await saveDb(db);
       return user;
     }
   }
   return null;
 };
 
-export const getBankProfileDb = (accountNumber: string, bankName: string): BankProfile | null => {
-  const db = getDb();
+export const getBankProfileDb = async (accountNumber: string, bankName: string): Promise<BankProfile | null> => {
+  const db = await getDb();
   const userIndex = findUserIndex(db, accountNumber);
   if (userIndex === -1) return null;
 
@@ -178,12 +221,12 @@ export const getBankProfileDb = (accountNumber: string, bankName: string): BankP
   };
 };
 
-export const updateBankProfileDb = (
+export const updateBankProfileDb = async (
   accountNumber: string,
   bankName: string,
   updates: Partial<BankProfile>
-): BankProfile | null => {
-  const db = getDb();
+): Promise<BankProfile | null> => {
+  const db = await getDb();
   const userIndex = findUserIndex(db, accountNumber);
   if (userIndex === -1) return null;
 
@@ -200,15 +243,16 @@ export const updateBankProfileDb = (
   const nextProfile: BankProfile = {
     name: updates.name !== undefined ? updates.name : current.name,
     account_number: updates.account_number !== undefined ? updates.account_number : current.account_number,
+    balance: current.balance,
   };
 
   user.bank_profiles[bankName] = nextProfile;
-  saveDb(db);
+  await saveDb(db);
   return nextProfile;
 };
 
-export const getTransactionsDb = (bankName?: string): TransactionRecord[] => {
-  const db = getDb();
+export const getTransactionsDb = async (bankName?: string): Promise<TransactionRecord[]> => {
+  const db = await getDb();
   const list = db.transactions ?? [];
   if (bankName && bankName !== 'ALL') {
     return list.filter((t) => t.sourceBank === bankName);
@@ -216,49 +260,49 @@ export const getTransactionsDb = (bankName?: string): TransactionRecord[] => {
   return list;
 };
 
-export const addTransactionDb = (record: TransactionRecord): TransactionRecord => {
-  const db = getDb();
+export const addTransactionDb = async (record: TransactionRecord): Promise<TransactionRecord> => {
+  const db = await getDb();
   if (!db.transactions) {
     db.transactions = [];
   }
   db.transactions.unshift(record);
-  saveDb(db);
+  await saveDb(db);
   return record;
 };
 
-export const deleteTransactionDb = (id: string): boolean => {
-  const db = getDb();
+export const deleteTransactionDb = async (id: string): Promise<boolean> => {
+  const db = await getDb();
   if (!db.transactions) return false;
   const before = db.transactions.length;
   db.transactions = db.transactions.filter((t) => t.id !== id);
   if (db.transactions.length !== before) {
-    saveDb(db);
+    await saveDb(db);
     return true;
   }
   return false;
 };
 
-export const clearTransactionsByBankDb = (bankName?: string): void => {
-  const db = getDb();
+export const clearTransactionsByBankDb = async (bankName?: string): Promise<void> => {
+  const db = await getDb();
   if (!db.transactions) return;
   if (bankName && bankName !== 'ALL') {
     db.transactions = db.transactions.filter((t) => t.sourceBank !== bankName);
   } else {
     db.transactions = [];
   }
-  saveDb(db);
+  await saveDb(db);
 };
 
-export const getNotificationsDb = (bankName: string): BankNotification[] => {
-  const db = getDb();
+export const getNotificationsDb = async (bankName: string): Promise<BankNotification[]> => {
+  const db = await getDb();
   const list = db.notifications ?? [];
   return list.filter((n) => n.bankName === bankName);
 };
 
-export const addNotificationDb = (
+export const addNotificationDb = async (
   notif: Omit<BankNotification, 'id' | 'read' | 'createdAt'>
-): BankNotification => {
-  const db = getDb();
+): Promise<BankNotification> => {
+  const db = await getDb();
   if (!db.notifications) {
     db.notifications = [];
   }
@@ -269,12 +313,12 @@ export const addNotificationDb = (
     createdAt: new Date().toISOString(),
   };
   db.notifications.unshift(entry);
-  saveDb(db);
+  await saveDb(db);
   return entry;
 };
 
-export const markNotificationsReadDb = (bankName: string): void => {
-  const db = getDb();
+export const markNotificationsReadDb = async (bankName: string): Promise<void> => {
+  const db = await getDb();
   if (!db.notifications) return;
   let changed = false;
   db.notifications = db.notifications.map((n) => {
@@ -284,41 +328,40 @@ export const markNotificationsReadDb = (bankName: string): void => {
     }
     return n;
   });
-  if (changed) saveDb(db);
+  if (changed) await saveDb(db);
 };
 
-export const clearNotificationsDb = (bankName: string): void => {
-  const db = getDb();
+export const clearNotificationsDb = async (bankName: string): Promise<void> => {
+  const db = await getDb();
   if (!db.notifications) return;
   db.notifications = db.notifications.filter((n) => n.bankName !== bankName);
-  saveDb(db);
+  await saveDb(db);
 };
 
-export const updateUserNameDb = (accountNumber: string, newName: string) => {
-  const db = getDb();
-  const userIndex = db.users.findIndex((u: User) => u.account_number === accountNumber);
-  
+export const updateUserNameDb = async (accountNumber: string, newName: string) => {
+  const db = await getDb();
+  const userIndex = findUserIndex(db, accountNumber);
+
   if (userIndex !== -1) {
     db.users[userIndex].name = newName;
-    saveDb(db);
+    await saveDb(db);
     return db.users[userIndex];
   }
   return null;
 };
 
-export const updateUserAccountDb = (oldAccountNumber: string, newAccountNumber: string) => {
-  const db = getDb();
-  
-  // Check if new account number already exists
+export const updateUserAccountDb = async (oldAccountNumber: string, newAccountNumber: string) => {
+  const db = await getDb();
+
   if (db.users.some((u: User) => u.account_number === newAccountNumber)) {
     return { error: 'Account number already exists' };
   }
-  
-  const userIndex = db.users.findIndex((u: User) => u.account_number === oldAccountNumber);
-  
+
+  const userIndex = findUserIndex(db, oldAccountNumber);
+
   if (userIndex !== -1) {
     db.users[userIndex].account_number = newAccountNumber;
-    saveDb(db);
+    await saveDb(db);
     return { user: db.users[userIndex] };
   }
   return { error: 'User not found' };

@@ -49,7 +49,7 @@ export async function login(formData: FormData) {
     return { success: false, error: `Terlalu banyak percobaan. Akun dikunci selama ${remainingMinutes} menit.` };
   }
 
-  const db = getDb();
+  const db = await getDb();
   
   // 3. Menggunakan Strict Equality murni
   let user = db.users.find((u: User) => u.account_number === sanitizedAccount && u.password === sanitizedPassword);
@@ -101,7 +101,7 @@ export async function getBalance(bankName?: string) {
 }
 
 export async function getBanks() {
-  const db = getDb();
+  const db = await getDb();
   return db.banks;
 }
 
@@ -122,7 +122,7 @@ export async function transferFunds(formData: FormData) {
     return { success: false, error: `Insufficient funds in ${sourceBank}` };
   }
 
-  const updatedUser = updateBalance(session.account_number, amount, 'transfer', sourceBank);
+  const updatedUser = await updateBalance(session.account_number, amount, 'transfer', sourceBank);
   if (!updatedUser) {
     return { success: false, error: 'Failed to update balance' };
   }
@@ -140,15 +140,15 @@ export async function transferFunds(formData: FormData) {
 
   // If transferring to another internal bank account whose account number matches, credit its balance and notify
   if (type === 'transfer' && destinationBank && destinationBank !== sourceBank) {
-    const db = getDb();
+    const db = await getDb();
     const isKnownBank = db.banks.some((b: { name: string }) => b.name === destinationBank);
     if (isKnownBank) {
-      const targetProfile = getBankProfileDb(session.account_number, destinationBank);
+      const targetProfile = await getBankProfileDb(session.account_number, destinationBank);
       const accountMatches =
         targetProfile && targetProfile.account_number.trim() === destination.trim();
       if (accountMatches) {
-        updateBalance(session.account_number, baseAmount, 'deposit', destinationBank);
-        addNotificationDb({
+        await updateBalance(session.account_number, baseAmount, 'deposit', destinationBank);
+        await addNotificationDb({
           bankName: destinationBank,
           iconBank: sourceBank,
           type: 'in',
@@ -161,7 +161,7 @@ export async function transferFunds(formData: FormData) {
     }
   }
 
-  addNotificationDb({
+  await addNotificationDb({
     bankName: sourceBank,
     iconBank: destinationBank || sourceBank,
     type: 'out',
@@ -174,7 +174,7 @@ export async function transferFunds(formData: FormData) {
     date,
   });
 
-  addTransactionDb({
+  await addTransactionDb({
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     refNo,
     type,
@@ -217,7 +217,7 @@ export async function depositFunds(formData: FormData) {
 
   const { rates } = await fetchLiveExchangeRates();
   const amountInIdr = toIdr(rawAmount, currency, rates);
-  const updatedUser = updateBalance(session.account_number, amountInIdr, 'deposit', bankName);
+  const updatedUser = await updateBalance(session.account_number, amountInIdr, 'deposit', bankName);
   if (!updatedUser) {
     return { success: false, error: 'Failed to update balance' };
   }
@@ -225,7 +225,7 @@ export async function depositFunds(formData: FormData) {
     currency !== 'IDR'
       ? ` (${currency} ${rawAmount.toLocaleString('en-US')} → Rp ${amountInIdr.toLocaleString('id-ID')})`
       : '';
-  addNotificationDb({
+  await addNotificationDb({
     bankName,
     iconBank: bankName,
     type: 'in',
@@ -267,7 +267,7 @@ export async function updateBankProfile(
     cleaned.account_number = updates.account_number.trim();
   }
 
-  const profile = updateBankProfileDb(session.account_number, targetBank, cleaned);
+  const profile = await updateBankProfileDb(session.account_number, targetBank, cleaned);
   if (!profile) {
     return { success: false, error: 'Failed to update bank profile' };
   }
@@ -287,7 +287,7 @@ export async function getTransactions(bankName?: string) {
 export async function deleteTransaction(id: string) {
   const session = await getUserSession();
   if (!session) return { success: false, error: 'Unauthorized' };
-  const deleted = deleteTransactionDb(id);
+  const deleted = await deleteTransactionDb(id);
   revalidatePath('/dashboard/history');
   return { success: deleted };
 }
@@ -295,7 +295,7 @@ export async function deleteTransaction(id: string) {
 export async function clearBankTransactions(bankName?: string) {
   const session = await getUserSession();
   if (!session) return { success: false, error: 'Unauthorized' };
-  clearTransactionsByBankDb(bankName);
+  await clearTransactionsByBankDb(bankName);
   revalidatePath('/dashboard/history');
   return { success: true };
 }
@@ -309,14 +309,14 @@ export async function getBankNotifications(bankName: string) {
 export async function markBankNotificationsRead(bankName: string) {
   const session = await getUserSession();
   if (!session) return { success: false };
-  markNotificationsReadDb(bankName);
+  await markNotificationsReadDb(bankName);
   return { success: true };
 }
 
 export async function clearBankNotifications(bankName: string) {
   const session = await getUserSession();
   if (!session) return { success: false };
-  clearNotificationsDb(bankName);
+  await clearNotificationsDb(bankName);
   return { success: true };
 }
 
@@ -326,7 +326,7 @@ export async function updateUserName(newName: string) {
 
   if (!newName.trim()) return { success: false, error: 'Name cannot be empty' };
 
-  const updatedUser = updateUserNameDb(session.account_number, newName);
+  const updatedUser = await updateUserNameDb(session.account_number, newName);
   if (updatedUser) {
     cookies().set('auth_session', JSON.stringify({ account_number: updatedUser.account_number, name: updatedUser.name }), {
       httpOnly: true,
@@ -346,7 +346,7 @@ export async function updateUserAccount(newAccountNo: string) {
 
   if (!newAccountNo.trim()) return { success: false, error: 'Account number cannot be empty' };
 
-  const res = updateUserAccountDb(session.account_number, newAccountNo);
+  const res = await updateUserAccountDb(session.account_number, newAccountNo);
   if (res.user) {
     cookies().set('auth_session', JSON.stringify({ account_number: res.user.account_number, name: res.user.name }), {
       httpOnly: true,
