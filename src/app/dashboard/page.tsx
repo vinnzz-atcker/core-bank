@@ -1,8 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getBalance, getUserSession, updateUserAccount, updateUserName } from '../actions';
+import { getBalance, getBankProfile, updateBankProfile, getLiveExchangeRates } from '../actions';
 import Image from 'next/image';
+import { EXCHANGE_RATES, type CurrencyCode } from '@/lib/currency';
 
 const getBankLogo = (bankName: string) => {
   if (!bankName) return '/logos/logo.svg';
@@ -11,9 +12,9 @@ const getBankLogo = (bankName: string) => {
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
     case 'bsi': return '/logos/bsi.png';
-    case 'bank danamon': return '/logos/danamon.svg';
+    case 'core bank': return '/logos/core-bank.png';
     case 'bank mandiri': return '/logos/mandiri.png';
-    case 'bank permata': return '/logos/permata.png';
+    case 'deutsche bank': return '/logos/deutsche-bank.svg';
     case 'ocbc': return '/logos/ocbc.png';
     default: return '/logos/logo.svg';
   }
@@ -21,6 +22,7 @@ const getBankLogo = (bankName: string) => {
 
 export default function CheckBalancePage() {
   const [balance, setBalance] = useState<number | null>(null);
+  const [rates, setRates] = useState<Record<CurrencyCode, number>>(EXCHANGE_RATES);
   const [accountNo, setAccountNo] = useState('');
   const [bankName, setBankName] = useState('');
 
@@ -34,26 +36,43 @@ export default function CheckBalancePage() {
   const [isUpdatingName, setIsUpdatingName] = useState(false);
 
   useEffect(() => {
-    getBalance().then(setBalance);
-    getUserSession().then(session => {
-      if (session) {
-        setAccountNo(session.account_number);
-        setUserName(session.name);
-        setNewUserName(session.name);
-      }
-    });
-    setBankName(localStorage.getItem('selectedBank') || 'Tidak Diketahui');
+    const syncDashboard = () => {
+      const selectedBank = localStorage.getItem('selectedBank') || 'BCA';
+      setBankName(selectedBank);
+      getBalance(selectedBank).then(setBalance);
+      getLiveExchangeRates().then((res) => setRates(res.rates));
+      getBankProfile(selectedBank).then(profile => {
+        if (profile) {
+          setAccountNo(profile.account_number);
+          setNewAccountNo(profile.account_number);
+          setUserName(profile.name);
+          setNewUserName(profile.name);
+        }
+      });
+    };
+
+    syncDashboard();
+    window.addEventListener('focus', syncDashboard);
+    window.addEventListener('refresh-notifications', syncDashboard);
+    return () => {
+      window.removeEventListener('focus', syncDashboard);
+      window.removeEventListener('refresh-notifications', syncDashboard);
+    };
   }, []);
 
   const handleNameUpdate = async () => {
-    if (newUserName.trim() === userName || !newUserName.trim()) {
+    if (isUpdatingName) return;
+    const trimmed = newUserName.trim();
+    if (trimmed === userName || !trimmed) {
+      setNewUserName(userName);
       setIsEditingName(false);
       return;
     }
     setIsUpdatingName(true);
-    const res = await updateUserName(newUserName);
-    if (res.success) {
-      setUserName(newUserName);
+    const res = await updateBankProfile(bankName, { name: trimmed });
+    if (res.success && res.profile) {
+      setUserName(res.profile.name);
+      setNewUserName(res.profile.name);
     } else {
       alert(res.error);
       setNewUserName(userName);
@@ -63,14 +82,18 @@ export default function CheckBalancePage() {
   };
 
   const handleAccountUpdate = async () => {
-    if (newAccountNo.trim() === accountNo || !newAccountNo.trim()) {
+    if (isUpdatingAccount) return;
+    const trimmed = newAccountNo.trim();
+    if (trimmed === accountNo || !trimmed) {
+      setNewAccountNo(accountNo);
       setIsEditingAccount(false);
       return;
     }
     setIsUpdatingAccount(true);
-    const res = await updateUserAccount(newAccountNo);
-    if (res.success) {
-      setAccountNo(newAccountNo);
+    const res = await updateBankProfile(bankName, { account_number: trimmed });
+    if (res.success && res.profile) {
+      setAccountNo(res.profile.account_number);
+      setNewAccountNo(res.profile.account_number);
     } else {
       alert(res.error);
       setNewAccountNo(accountNo);
@@ -88,18 +111,23 @@ export default function CheckBalancePage() {
             <span className="text-emerald-400 mr-2">Rp</span>
             {balance !== null ? balance.toLocaleString('id-ID') : '...'}
           </div>
+          {balance !== null && (
+            <div className="text-xs text-slate-400 mt-2 font-mono">
+              ≈ $ {(balance / rates.USD).toLocaleString('en-US', { maximumFractionDigits: 2 })} USD • € {(balance / rates.EUR).toLocaleString('en-US', { maximumFractionDigits: 2 })} EUR
+            </div>
+          )}
         </div>
 
         <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl p-4 md:p-6 mb-8 border border-slate-700 shadow-xl relative z-10 overflow-hidden">
           <div className="absolute -right-4 -top-4 w-40 h-40 bg-white/20 rounded-full blur-2xl pointer-events-none z-0"></div>
           <div className="flex justify-between items-center mb-6 md:mb-8 relative z-10">
             <div className="h-8 w-24 md:h-10 md:w-32 flex items-center justify-start shrink-0">
-              <Image src={getBankLogo(bankName)} alt={bankName || 'Bank'} width={128} height={40} className="object-contain w-full h-full object-left drop-shadow-md" />
+              <Image src={getBankLogo(bankName)} alt={bankName || 'Bank'} width={128} height={40} unoptimized className="object-contain w-full h-full object-left drop-shadow-md" />
             </div>
             <div className="flex flex-col items-end shrink-0 ml-2">
               <span className="text-[10px] md:text-sm font-semibold tracking-widest text-slate-400 opacity-80 mb-1">DEBIT</span>
-              <div className="h-10 w-32 md:h-16 md:w-48">
-                <Image src="/logos/gateway.png" alt="Payment Gateway" width={192} height={64} className="object-contain w-full h-full object-right drop-shadow-sm" />
+              <div className="h-7 w-24 md:h-11 md:w-36">
+                <Image src="/logos/gateway-cards.svg" alt="Payment Gateway" width={144} height={44} unoptimized className="object-contain w-full h-full object-right drop-shadow-sm" />
               </div>
             </div>
           </div>

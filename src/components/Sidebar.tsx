@@ -26,6 +26,7 @@ export default function Sidebar({ user }: { user: { name: string, account_number
     { name: 'Check Balance', path: '/dashboard', icon: <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /> },
     { name: 'Transfer', path: '/dashboard/transfer', icon: <path d="m18 16 4-4-4-4M6 8l-4 4 4 4M14.5 4 9 20" /> },
     { name: 'Remittance', path: '/dashboard/remittance', icon: <><circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" /></> },
+    { name: 'History', path: '/dashboard/history', icon: <><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" /></> },
   ];
 
   return (

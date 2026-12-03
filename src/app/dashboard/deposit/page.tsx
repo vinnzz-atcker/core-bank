@@ -1,13 +1,25 @@
 'use client';
 
-import { useState } from 'react';
-import { depositFunds } from '@/app/actions';
+import { useState, useEffect } from 'react';
+import { depositFunds, getLiveExchangeRates } from '@/app/actions';
+import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, type CurrencyCode } from '@/lib/currency';
 import Image from 'next/image';
 
 export default function DepositPage() {
   const [amount, setAmount] = useState('');
-  const [status, setStatus] = useState<{type: 'success' | 'error', message: string, newBalance?: number} | null>(null);
+  const [currency, setCurrency] = useState<CurrencyCode>('IDR');
+  const [rates, setRates] = useState<Record<CurrencyCode, number>>(EXCHANGE_RATES);
+  const [bankName, setBankName] = useState('BCA');
+  const [status, setStatus] = useState<{type: 'success' | 'error', message: string, newBalance?: number, convertedIdr?: number, rawAmount?: number, currency?: CurrencyCode} | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    setBankName(localStorage.getItem('selectedBank') || 'BCA');
+    getLiveExchangeRates().then((res) => setRates(res.rates));
+  }, []);
+
+  const rawNumeric = Number(amount.replace(/\D/g, '')) || 0;
+  const previewIdr = toIdr(rawNumeric, currency, rates);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -16,14 +28,20 @@ export default function DepositPage() {
 
     const formData = new FormData();
     formData.append('amount', amount.replace(/\D/g, ''));
+    formData.append('currency', currency);
+    formData.append('bankName', bankName);
 
     const res = await depositFunds(formData);
     
     if (res.success) {
+      window.dispatchEvent(new Event('refresh-notifications'));
       setStatus({ 
         type: 'success', 
         message: 'DEPOSIT SUCCESSFUL',
-        newBalance: res.newBalance ?? undefined
+        newBalance: res.newBalance ?? undefined,
+        convertedIdr: res.convertedIdr ?? previewIdr,
+        rawAmount: rawNumeric,
+        currency,
       });
 
     } else {
@@ -36,7 +54,9 @@ export default function DepositPage() {
     <div className="flex-1 flex flex-col pt-12 max-w-2xl mx-auto w-full">
       <div className="mb-8">
         <h1 className="text-3xl font-light text-white mb-2">Deposit Funds</h1>
-        <p className="text-slate-400">Add funds to your core banking account balance.</p>
+        <p className="text-slate-400">
+          Add funds to your Global Server <span className="text-emerald-400 font-medium">{bankName}</span> account balance.
+        </p>
       </div>
 
       <div className="glass-card rounded-3xl p-8">
@@ -57,13 +77,24 @@ export default function DepositPage() {
             <div className="space-y-6">
               <div className="pt-6 border-t border-slate-800">
                 <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-800 text-sm">
+                  <span className="text-slate-400">Bank Account</span>
+                  <span className="text-white font-medium">{bankName}</span>
+                </div>
+                <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-800 text-sm">
                   <span className="text-slate-400">Transaction Type</span>
                   <span className="text-white font-medium">Cash Deposit</span>
                 </div>
                 <div className="flex justify-between items-center">
                   <span className="text-white font-medium">Total Deposited</span>
-                  <span className="text-emerald-400 font-semibold text-lg font-mono">+ IDR {Number(amount.replace(/\D/g, '') || 0).toLocaleString('id-ID')}</span>
+                  <span className="text-emerald-400 font-semibold text-lg font-mono">
+                    + IDR {(status.convertedIdr ?? 0).toLocaleString('id-ID')}
+                  </span>
                 </div>
+                {status.currency && status.currency !== 'IDR' && (
+                  <div className="text-right text-xs text-slate-400 font-mono mt-1">
+                    ({status.currency} {(status.rawAmount ?? 0).toLocaleString('en-US')} × Rp {rates[status.currency].toLocaleString('id-ID')})
+                  </div>
+                )}
               </div>
             </div>
             
@@ -79,21 +110,39 @@ export default function DepositPage() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             <div className="space-y-2">
-              <label className="text-sm text-slate-300 font-medium pl-1">Amount to Deposit (IDR)</label>
-              <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">Rp</span>
-                <input 
-                  type="text" 
-                  value={amount}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, '');
-                    setAmount(val ? Number(val).toLocaleString('id-ID') : '');
-                  }}
-                  className="w-full glass-input rounded-xl py-3 pl-12 pr-4 text-lg font-medium"
-                  placeholder="0"
-                  required
-                />
+              <label className="text-sm text-slate-300 font-medium pl-1">Currency & Amount to Deposit</label>
+              <div className="flex gap-3">
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                  className="glass-input rounded-xl py-3 px-4 text-sm font-semibold w-28 shrink-0"
+                >
+                  <option value="IDR">IDR</option>
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                </select>
+                <div className="relative flex-1">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">
+                    {CURRENCY_SYMBOLS[currency]}
+                  </span>
+                  <input 
+                    type="text" 
+                    value={amount}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setAmount(val ? Number(val).toLocaleString('id-ID') : '');
+                    }}
+                    className="w-full glass-input rounded-xl py-3 pl-12 pr-4 text-lg font-medium"
+                    placeholder="0"
+                    required
+                  />
+                </div>
               </div>
+              {currency !== 'IDR' && rawNumeric > 0 && (
+                <div className="text-xs text-emerald-400 font-mono pl-1">
+                  Konversi ke Rupiah: Rp {previewIdr.toLocaleString('id-ID')} (1 {currency} = Rp {rates[currency].toLocaleString('id-ID')})
+                </div>
+              )}
             </div>
 
             {status && status.type === 'error' && (

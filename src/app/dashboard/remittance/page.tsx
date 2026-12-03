@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { transferFunds, getUserSession } from '@/app/actions';
+import { transferFunds, getBankProfile, getLiveExchangeRates } from '@/app/actions';
+import { downloadReceiptJpg } from '@/lib/receiptJpg';
+import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, type CurrencyCode } from '@/lib/currency';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -11,9 +13,9 @@ const getBankLogo = (bankName: string) => {
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
     case 'bsi': return '/logos/bsi.png';
-    case 'bank danamon': return '/logos/danamon.svg';
+    case 'core bank': return '/logos/core-bank.png';
     case 'bank mandiri': return '/logos/mandiri.png';
-    case 'bank permata': return '/logos/permata.png';
+    case 'deutsche bank': return '/logos/deutsche-bank.svg';
     case 'ocbc': return '/logos/ocbc.png';
     default: return '/logos/logo.svg';
   }
@@ -24,6 +26,8 @@ export default function RemittancePage() {
   const [destinationName, setDestinationName] = useState('');
   const [country, setCountry] = useState('US');
   const [amount, setAmount] = useState('');
+  const [currency, setCurrency] = useState<CurrencyCode>('IDR');
+  const [rates, setRates] = useState<Record<CurrencyCode, number>>(EXCHANGE_RATES);
   const [adminFeeInput, setAdminFeeInput] = useState('');
   const [sourceBank, setSourceBank] = useState('');
   const [status, setStatus] = useState<{type: 'success' | 'error', message: string, destination?: string, destinationName?: string, country?: string, amount?: number, adminFee?: number, total?: number, newBalance?: number, sourceBank?: string, refNo?: string, date?: string, senderName?: string, senderAccount?: string} | null>(null);
@@ -32,13 +36,15 @@ export default function RemittancePage() {
   const [senderAccount, setSenderAccount] = useState('');
 
   useEffect(() => {
-    setSourceBank(localStorage.getItem('selectedBank') || 'Unknown Bank');
-    getUserSession().then(s => {
-      if (s) {
-        setSenderName(s.name);
-        setSenderAccount(s.account_number);
+    const selectedBank = localStorage.getItem('selectedBank') || 'BCA';
+    setSourceBank(selectedBank);
+    getBankProfile(selectedBank).then(profile => {
+      if (profile) {
+        setSenderName(profile.name);
+        setSenderAccount(profile.account_number);
       }
     });
+    getLiveExchangeRates().then((res) => setRates(res.rates));
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -46,17 +52,32 @@ export default function RemittancePage() {
     setLoading(true);
     setStatus(null);
 
-    const numericAmount = Number(amount.replace(/\D/g, ''));
-    const fee = Number(adminFeeInput.replace(/\D/g, '')) || 0;
+    const rawNumeric = Number(amount.replace(/\D/g, ''));
+    const numericAmount = toIdr(rawNumeric, currency, rates);
+    const fee = toIdr(Number(adminFeeInput.replace(/\D/g, '')) || 0, currency, rates);
     const totalAmount = numericAmount + fee;
 
+    const refNo = 'REM-' + Math.random().toString().slice(2, 10);
+    const date = new Date().toLocaleString('id-ID');
+
     const formData = new FormData();
+    formData.append('type', 'remittance');
     formData.append('destination', destination);
+    formData.append('destinationName', destinationName);
+    formData.append('country', country);
+    formData.append('sourceBank', sourceBank);
+    formData.append('senderName', senderName);
+    formData.append('senderAccount', senderAccount);
+    formData.append('baseAmount', numericAmount.toString());
+    formData.append('adminFee', fee.toString());
     formData.append('amount', totalAmount.toString());
+    formData.append('refNo', refNo);
+    formData.append('date', date);
 
     const res = await transferFunds(formData);
     
     if (res.success) {
+      window.dispatchEvent(new Event('refresh-notifications'));
       setStatus({ 
         type: 'success', 
         message: 'REMITTANCE SUCCESSFUL',
@@ -68,8 +89,8 @@ export default function RemittancePage() {
         total: totalAmount,
         newBalance: res.newBalance ?? undefined,
         sourceBank: sourceBank,
-        refNo: 'REM-' + Math.random().toString().slice(2, 10),
-        date: new Date().toLocaleString('id-ID'),
+        refNo,
+        date,
         senderName: senderName,
         senderAccount: senderAccount
       });
@@ -100,7 +121,7 @@ export default function RemittancePage() {
           <div className="mt-8 bg-slate-900 p-8 rounded-2xl border border-slate-800 shadow-xl relative overflow-hidden">
             <div className="text-center mb-8">
               <div className="flex items-center justify-center h-14 w-40 mx-auto mb-6">
-                <Image src={getBankLogo(status.sourceBank || '')} alt={status.sourceBank || 'Bank'} width={160} height={56} className="object-contain object-center w-full h-full drop-shadow-md" />
+                <Image src={getBankLogo(status.sourceBank || '')} alt={status.sourceBank || 'Bank'} width={160} height={56} unoptimized className="object-contain object-center w-full h-full drop-shadow-md" />
               </div>
               <h2 className="text-xl font-semibold text-white tracking-wide flex items-center justify-center gap-3">
                 <div className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400">
@@ -184,10 +205,33 @@ export default function RemittancePage() {
               </div>
             </div>
             
-            <div className="mt-8 text-center relative z-10">
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4 relative z-10">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadReceiptJpg({
+                    title: status.message,
+                    refNo: status.refNo || '',
+                    date: status.date || '',
+                    sourceBank: status.sourceBank || '',
+                    senderName: status.senderName || '',
+                    senderAccount: status.senderAccount || '',
+                    destinationBank: status.country ? `${status.country} (Remittance)` : 'International',
+                    destination: status.destination || '',
+                    destinationName: status.destinationName || '',
+                    amount: status.amount || 0,
+                    adminFee: status.adminFee || 0,
+                    total: status.total || 0,
+                  })
+                }
+                className="px-5 py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-sm font-medium flex items-center space-x-2 transition-all cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                <span>Download (.jpg)</span>
+              </button>
               <button 
                 onClick={() => setStatus(null)}
-                className="text-blue-400 hover:text-blue-300 text-sm font-medium hover:underline underline-offset-4 transition-all"
+                className="text-blue-400 hover:text-blue-300 text-sm font-medium hover:underline underline-offset-4 transition-all cursor-pointer"
               >
                 Make another remittance
               </button>
@@ -252,30 +296,43 @@ export default function RemittancePage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="text-sm text-slate-300 font-medium pl-1">Amount (IDR)</label>
-                <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">Rp</span>
-                  <input 
-                    type="text" 
-                    value={amount}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '');
-                      setAmount(val ? Number(val).toLocaleString('id-ID') : '');
-                    }}
-                    className="w-full glass-input rounded-xl py-3 pl-12 pr-4 text-lg font-medium text-emerald-400"
-                    placeholder="0"
-                    required
-                  />
+                <label className="text-sm text-slate-300 font-medium pl-1">Currency & Amount</label>
+                <div className="flex gap-2">
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                    className="glass-input rounded-xl py-3 px-3 text-sm font-semibold w-24 shrink-0"
+                  >
+                    <option value="IDR">IDR</option>
+                    <option value="USD">USD</option>
+                    <option value="EUR">EUR</option>
+                  </select>
+                  <div className="relative flex-1">
+                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">{CURRENCY_SYMBOLS[currency]}</span>
+                    <input 
+                      type="text" 
+                      value={amount}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, '');
+                        setAmount(val ? Number(val).toLocaleString('id-ID') : '');
+                      }}
+                      className="w-full glass-input rounded-xl py-3 pl-12 pr-4 text-lg font-medium text-emerald-400"
+                      placeholder="0"
+                      required
+                    />
+                  </div>
                 </div>
-                <div className="text-xs text-slate-500 pl-2 pt-1">
-                  ~ ${(Number(amount.replace(/\D/g, '')) / 15000 || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {country === 'US' ? 'USD' : 'FX'}
+                <div className="text-xs text-slate-400 pl-2 pt-1 font-mono">
+                  {currency === 'IDR'
+                    ? `~ $${(Number(amount.replace(/\D/g, '')) / rates.USD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD • €${(Number(amount.replace(/\D/g, '')) / rates.EUR || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR`
+                    : `Konversi ke Rupiah: Rp ${toIdr(Number(amount.replace(/\D/g, '')) || 0, currency, rates).toLocaleString('id-ID')} (1 ${currency} = Rp ${rates[currency].toLocaleString('id-ID')})`}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm text-slate-300 font-medium pl-1">Admin Fee (IDR) <span className="text-slate-500 font-normal">- Optional</span></label>
+                <label className="text-sm text-slate-300 font-medium pl-1">Admin Fee ({currency}) <span className="text-slate-500 font-normal">- Optional</span></label>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">Rp</span>
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-medium">{CURRENCY_SYMBOLS[currency]}</span>
                   <input 
                     type="text" 
                     value={adminFeeInput}
