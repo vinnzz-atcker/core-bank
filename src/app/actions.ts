@@ -7,17 +7,16 @@ import { fetchLiveExchangeRates, toIdr, type CurrencyCode } from '@/lib/currency
 import {
   getDb,
   getBalanceDb,
-  updateBalance,
+  processTransferDb,
+  processDepositDb,
   updateUserNameDb,
   updateUserAccountDb,
   getBankProfileDb,
   updateBankProfileDb,
   getTransactionsDb,
-  addTransactionDb,
   deleteTransactionDb,
   clearTransactionsByBankDb,
   getNotificationsDb,
-  addNotificationDb,
   markNotificationsReadDb,
   clearNotificationsDb,
   User,
@@ -112,19 +111,9 @@ export async function transferFunds(formData: FormData) {
   const session = await getUserSession();
 
   if (!session) return { success: false, error: 'Unauthorized' };
-  
+
   if (!Number.isFinite(amount) || amount <= 0 || !destination) {
     return { success: false, error: 'Invalid input' };
-  }
-
-  const currentBalance = await getBalance(sourceBank);
-  if (currentBalance === null || currentBalance < amount) {
-    return { success: false, error: `Insufficient funds in ${sourceBank}` };
-  }
-
-  const updatedUser = await updateBalance(session.account_number, amount, 'transfer', sourceBank);
-  if (!updatedUser) {
-    return { success: false, error: 'Failed to update balance' };
   }
 
   const type = (formData.get('type') as 'transfer' | 'remittance') || 'transfer';
@@ -138,65 +127,32 @@ export async function transferFunds(formData: FormData) {
   const refNo = (formData.get('refNo') as string) || `TRF-${Date.now().toString().slice(-8)}`;
   const date = (formData.get('date') as string) || new Date().toLocaleString('id-ID');
 
-  // If transferring to another internal bank account whose account number matches, credit its balance and notify
-  if (type === 'transfer' && destinationBank && destinationBank !== sourceBank) {
-    const db = await getDb();
-    const isKnownBank = db.banks.some((b: { name: string }) => b.name === destinationBank);
-    if (isKnownBank) {
-      const targetProfile = await getBankProfileDb(session.account_number, destinationBank);
-      const accountMatches =
-        targetProfile && targetProfile.account_number.trim() === destination.trim();
-      if (accountMatches) {
-        await updateBalance(session.account_number, baseAmount, 'deposit', destinationBank);
-        await addNotificationDb({
-          bankName: destinationBank,
-          iconBank: sourceBank,
-          type: 'in',
-          title: 'Transfer Masuk',
-          message: `Dana berhasil masuk dari ${sourceBank} (${senderName}) • ${refNo}`,
-          amount: baseAmount,
-          date,
-        });
-      }
-    }
-  }
-
-  await addNotificationDb({
-    bankName: sourceBank,
-    iconBank: destinationBank || sourceBank,
-    type: 'out',
-    title: 'Uang Keluar',
-    message:
-      type === 'remittance'
-        ? `Remittance ke ${country || 'Luar Negeri'} (${destinationName || destination}) • ${refNo}`
-        : `Transfer ke ${destinationBank || 'Bank'} (${destinationName || destination}) • ${refNo}`,
-    amount,
-    date,
-  });
-
-  await addTransactionDb({
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    refNo,
+  const res = await processTransferDb({
+    accountNumber: session.account_number,
     type,
     sourceBank,
-    senderName,
-    senderAccount,
-    destinationBank: country ? `${country} (Remittance)` : destinationBank,
+    destinationBank,
     destination,
     destinationName,
-    country,
-    amount: baseAmount,
+    senderName,
+    senderAccount,
+    baseAmount,
     adminFee,
-    total: amount,
+    totalAmount: amount,
+    country,
+    refNo,
     date,
-    createdAt: new Date().toISOString(),
   });
+
+  if (!res.success) {
+    return { success: false, error: res.error || 'Transfer failed' };
+  }
 
   revalidatePath('/dashboard');
   revalidatePath('/dashboard/transfer');
   revalidatePath('/dashboard/remittance');
   revalidatePath('/dashboard/history');
-  return { success: true, newBalance: updatedUser.balance };
+  return { success: true, newBalance: res.newBalance ?? null };
 }
 
 export async function getLiveExchangeRates() {
@@ -210,33 +166,26 @@ export async function depositFunds(formData: FormData) {
   const session = await getUserSession();
 
   if (!session) return { success: false, error: 'Unauthorized' };
-  
+
   if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
     return { success: false, error: 'Invalid input' };
   }
 
   const { rates } = await fetchLiveExchangeRates();
   const amountInIdr = toIdr(rawAmount, currency, rates);
-  const updatedUser = await updateBalance(session.account_number, amountInIdr, 'deposit', bankName);
-  if (!updatedUser) {
-    return { success: false, error: 'Failed to update balance' };
-  }
   const currencyNote =
     currency !== 'IDR'
       ? ` (${currency} ${rawAmount.toLocaleString('en-US')} → Rp ${amountInIdr.toLocaleString('id-ID')})`
       : '';
-  await addNotificationDb({
-    bankName,
-    iconBank: bankName,
-    type: 'in',
-    title: 'Uang Masuk',
-    message: `Dana berhasil masuk ke rekening ${bankName}${currencyNote}`,
-    amount: amountInIdr,
-    date: new Date().toLocaleString('id-ID'),
-  });
+
+  const res = await processDepositDb(session.account_number, bankName, amountInIdr, currencyNote);
+  if (!res.success) {
+    return { success: false, error: res.error || 'Failed to update balance' };
+  }
+
   revalidatePath('/dashboard');
   revalidatePath('/dashboard/deposit');
-  return { success: true, newBalance: updatedUser.balance, convertedIdr: amountInIdr };
+  return { success: true, newBalance: res.newBalance ?? null, convertedIdr: amountInIdr };
 }
 
 export async function getBankProfile(bankName: string) {

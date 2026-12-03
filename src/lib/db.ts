@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { unstable_noStore as noStore } from 'next/cache';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 
 const dbPath = path.join(process.cwd(), 'data', 'db.json');
@@ -105,6 +106,7 @@ const ensureNeonTable = async (sql: NeonQueryFunction<false, false>) => {
 };
 
 export const getDb = async (): Promise<DbData> => {
+  noStore();
   const sql = getSql();
   if (sql) {
     await ensureNeonTable(sql);
@@ -336,6 +338,173 @@ export const clearNotificationsDb = async (bankName: string): Promise<void> => {
   if (!db.notifications) return;
   db.notifications = db.notifications.filter((n) => n.bankName !== bankName);
   await saveDb(db);
+};
+
+export interface AtomicTransferInput {
+  accountNumber: string;
+  type: 'transfer' | 'remittance';
+  sourceBank: string;
+  destinationBank: string;
+  destination: string;
+  destinationName: string;
+  senderName: string;
+  senderAccount: string;
+  baseAmount: number;
+  adminFee: number;
+  totalAmount: number;
+  country?: string;
+  refNo: string;
+  date: string;
+}
+
+export const processTransferDb = async (
+  input: AtomicTransferInput
+): Promise<{ success: boolean; error?: string; newBalance?: number }> => {
+  const db = await getDb();
+  const userIndex = findUserIndex(db, input.accountNumber);
+  if (userIndex === -1) return { success: false, error: 'User not found' };
+
+  const user = db.users[userIndex];
+  if (!user.bank_profiles) user.bank_profiles = {};
+
+  const sourceCurrentBal = resolveBankBalance(user, input.sourceBank);
+  const totalDelta = Math.round(input.totalAmount);
+  if (sourceCurrentBal < totalDelta) {
+    return { success: false, error: `Insufficient funds in ${input.sourceBank}` };
+  }
+
+  const sourceProfile = user.bank_profiles[input.sourceBank] ?? {
+    name: user.name,
+    account_number: user.account_number,
+  };
+  const nextSourceBal = Math.round(sourceCurrentBal - totalDelta);
+  user.bank_profiles[input.sourceBank] = {
+    ...sourceProfile,
+    balance: nextSourceBal,
+  };
+  if (input.sourceBank === 'BCA') {
+    user.balance = nextSourceBal;
+  }
+
+  if (!db.notifications) db.notifications = [];
+  if (!db.transactions) db.transactions = [];
+
+  // Credit destination internal bank if account number matches
+  if (input.type === 'transfer' && input.destinationBank && input.destinationBank !== input.sourceBank) {
+    const isKnownBank = db.banks.some((b) => b.name === input.destinationBank);
+    if (isKnownBank) {
+      const targetSaved = user.bank_profiles[input.destinationBank];
+      const targetAccount = targetSaved?.account_number ?? user.account_number;
+      if (targetAccount.trim() === input.destination.trim()) {
+        const destCurrentBal = resolveBankBalance(user, input.destinationBank);
+        const creditDelta = Math.round(input.baseAmount);
+        const nextDestBal = Math.round(destCurrentBal + creditDelta);
+        user.bank_profiles[input.destinationBank] = {
+          name: targetSaved?.name ?? user.name,
+          account_number: targetAccount,
+          balance: nextDestBal,
+        };
+        if (input.destinationBank === 'BCA') {
+          user.balance = nextDestBal;
+        }
+        db.notifications.unshift({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          bankName: input.destinationBank,
+          iconBank: input.sourceBank,
+          type: 'in',
+          title: 'Transfer Masuk',
+          message: `Dana berhasil masuk dari ${input.sourceBank} (${input.senderName}) • ${input.refNo}`,
+          amount: creditDelta,
+          date: input.date,
+          read: false,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+  }
+
+  db.notifications.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    bankName: input.sourceBank,
+    iconBank: input.destinationBank || input.sourceBank,
+    type: 'out',
+    title: 'Uang Keluar',
+    message:
+      input.type === 'remittance'
+        ? `Remittance ke ${input.country || 'Luar Negeri'} (${input.destinationName || input.destination}) • ${input.refNo}`
+        : `Transfer ke ${input.destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`,
+    amount: totalDelta,
+    date: input.date,
+    read: false,
+    createdAt: new Date().toISOString(),
+  });
+
+  db.transactions.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    refNo: input.refNo,
+    type: input.type,
+    sourceBank: input.sourceBank,
+    senderName: input.senderName,
+    senderAccount: input.senderAccount,
+    destinationBank: input.country ? `${input.country} (Remittance)` : input.destinationBank,
+    destination: input.destination,
+    destinationName: input.destinationName,
+    country: input.country,
+    amount: Math.round(input.baseAmount),
+    adminFee: Math.round(input.adminFee),
+    total: totalDelta,
+    date: input.date,
+    createdAt: new Date().toISOString(),
+  });
+
+  await saveDb(db);
+  return { success: true, newBalance: nextSourceBal };
+};
+
+export const processDepositDb = async (
+  accountNumber: string,
+  bankName: string,
+  amountInIdr: number,
+  currencyNote: string
+): Promise<{ success: boolean; error?: string; newBalance?: number }> => {
+  const db = await getDb();
+  const userIndex = findUserIndex(db, accountNumber);
+  if (userIndex === -1) return { success: false, error: 'User not found' };
+
+  const user = db.users[userIndex];
+  if (!user.bank_profiles) user.bank_profiles = {};
+
+  const currentProfile = user.bank_profiles[bankName] ?? {
+    name: user.name,
+    account_number: user.account_number,
+  };
+  const currentBal = resolveBankBalance(user, bankName);
+  const delta = Math.round(amountInIdr);
+  const nextBal = Math.round(currentBal + delta);
+  user.bank_profiles[bankName] = {
+    ...currentProfile,
+    balance: nextBal,
+  };
+  if (bankName === 'BCA') {
+    user.balance = nextBal;
+  }
+
+  if (!db.notifications) db.notifications = [];
+  db.notifications.unshift({
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    bankName,
+    iconBank: bankName,
+    type: 'in',
+    title: 'Uang Masuk',
+    message: `Dana berhasil masuk ke rekening ${bankName}${currencyNote}`,
+    amount: delta,
+    date: new Date().toLocaleString('id-ID'),
+    read: false,
+    createdAt: new Date().toISOString(),
+  });
+
+  await saveDb(db);
+  return { success: true, newBalance: nextBal };
 };
 
 export const updateUserNameDb = async (accountNumber: string, newName: string) => {
