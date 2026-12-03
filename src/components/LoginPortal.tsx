@@ -126,7 +126,7 @@ export default function LoginPortal({
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 mb-4 overflow-hidden p-2 shadow-lg">
             <Image src="/logos/bi-2.png" alt="Bank Indonesia" width={64} height={64} className="object-contain w-full h-full" />
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Global Server Portal</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Global Server</h1>
           <p className="text-slate-400 text-sm mt-2">Enter your credentials to access the system</p>
         </div>
 
