@@ -1,26 +1,39 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
-import { logout, updateUserName } from '@/app/actions';
+import { logout } from '@/app/actions';
 
-export default function Sidebar({ user }: { user: { name: string, account_number: string } }) {
+const getBankLogo = (bankName: string) => {
+  if (!bankName) return '/logos/logo.svg';
+  switch (bankName.toLowerCase()) {
+    case 'bca': return '/logos/bca-2.png';
+    case 'bni': return '/logos/bni.png';
+    case 'bri': return '/logos/bri.webp';
+    case 'bsi': return '/logos/bsi.png';
+    case 'core bank': return '/logos/core-bank.png';
+    case 'bank mandiri': return '/logos/mandiri.png';
+    case 'deutsche bank': return '/logos/deutsche-bank.svg';
+    case 'ocbc': return '/logos/ocbc.png';
+    default: return '/logos/logo.svg';
+  }
+};
+
+export default function Sidebar({ user: _user }: { user?: { name: string, account_number: string } }) {
+  void _user;
   const pathname = usePathname();
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [newName, setNewName] = useState(user.name);
-  const [isUpdating, setIsUpdating] = useState(false);
+  const [bankName, setBankName] = useState('');
 
-  const handleNameUpdate = async () => {
-    if (newName.trim() === user.name) {
-      setIsEditingName(false);
-      return;
-    }
-    setIsUpdating(true);
-    await updateUserName(newName);
-    setIsUpdating(false);
-    setIsEditingName(false);
-  };
+  useEffect(() => {
+    const syncBank = () => {
+      setBankName(localStorage.getItem('selectedBank') || 'BCA');
+    };
+    syncBank();
+    window.addEventListener('focus', syncBank);
+    return () => window.removeEventListener('focus', syncBank);
+  }, [pathname]);
 
   const menu = [
     { name: 'Check Balance', path: '/dashboard', icon: <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /> },
@@ -31,34 +44,22 @@ export default function Sidebar({ user }: { user: { name: string, account_number
 
   return (
     <aside className="fixed bottom-0 left-0 w-full md:relative md:w-72 border-t md:border-t-0 md:border-r border-slate-800/50 bg-slate-900/95 md:bg-slate-900/50 backdrop-blur-xl flex flex-row md:flex-col p-2 md:p-6 h-auto md:h-full z-50">
-      <div className="hidden md:block mb-10">
-        <div className="text-xs font-semibold text-emerald-500 uppercase tracking-wider mb-2">Connected User</div>
-        {isEditingName ? (
-          <div className="flex items-center space-x-2">
-            <input 
-              type="text" 
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              disabled={isUpdating}
-              autoFocus
-              onBlur={handleNameUpdate}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleNameUpdate();
-                if (e.key === 'Escape') {
-                  setNewName(user.name);
-                  setIsEditingName(false);
-                }
-              }}
-              className="bg-slate-800 border border-emerald-500/50 rounded-lg px-2 py-1 text-white font-bold w-full outline-none"
-            />
-          </div>
-        ) : (
-          <div className="group flex items-center space-x-2 cursor-pointer" onClick={() => setIsEditingName(true)}>
-            <div className="text-xl font-bold tracking-tight text-white">{user.name}</div>
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity"><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>
-          </div>
+      <div className="hidden md:flex items-center space-x-3 mb-10">
+        {bankName && (
+          <>
+            <div className="w-11 h-11 rounded-xl bg-slate-800/80 border border-slate-700/70 flex items-center justify-center p-1.5 shrink-0">
+              <Image
+                src={getBankLogo(bankName)}
+                alt={bankName}
+                width={36}
+                height={36}
+                unoptimized
+                className="object-contain w-full h-full"
+              />
+            </div>
+            <div className="text-lg font-bold tracking-tight text-white truncate">{bankName}</div>
+          </>
         )}
-        <div className="text-slate-500 text-sm mt-1">{user.account_number}</div>
       </div>
 
       <nav className="flex-1 flex flex-row md:flex-col justify-around md:justify-start items-center md:items-stretch space-x-1 md:space-x-0 md:space-y-2">
