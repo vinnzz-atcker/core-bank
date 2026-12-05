@@ -74,6 +74,7 @@ const DEFAULT_DB: DbData = {
 // In-memory cache fallback for environments without fs write & without DATABASE_URL
 let memoryDb: DbData | null = null;
 let tableInitialized = false;
+let txTableInitialized = false;
 
 const loadLocalFileDb = (): DbData => {
   try {
@@ -103,6 +104,19 @@ const ensureNeonTable = async (sql: NeonQueryFunction<false, false>) => {
     )
   `;
   tableInitialized = true;
+};
+
+const ensureNeonTxTable = async (sql: NeonQueryFunction<false, false>) => {
+  if (txTableInitialized) return;
+  await sql`
+    CREATE TABLE IF NOT EXISTS transactions_history (
+      id TEXT PRIMARY KEY,
+      source_bank TEXT NOT NULL,
+      record JSONB NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  txTableInitialized = true;
 };
 
 export const getDb = async (): Promise<DbData> => {
@@ -254,6 +268,23 @@ export const updateBankProfileDb = async (
 };
 
 export const getTransactionsDb = async (bankName?: string): Promise<TransactionRecord[]> => {
+  noStore();
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonTxTable(sql);
+    const rows =
+      bankName && bankName !== 'ALL'
+        ? ((await sql`
+            SELECT record FROM transactions_history
+            WHERE source_bank = ${bankName}
+            ORDER BY created_at DESC
+          `) as { record: TransactionRecord }[])
+        : ((await sql`
+            SELECT record FROM transactions_history
+            ORDER BY created_at DESC
+          `) as { record: TransactionRecord }[]);
+    return rows.map((r) => r.record);
+  }
   const db = await getDb();
   const list = db.transactions ?? [];
   if (bankName && bankName !== 'ALL') {
@@ -263,6 +294,16 @@ export const getTransactionsDb = async (bankName?: string): Promise<TransactionR
 };
 
 export const addTransactionDb = async (record: TransactionRecord): Promise<TransactionRecord> => {
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonTxTable(sql);
+    await sql`
+      INSERT INTO transactions_history (id, source_bank, record, created_at)
+      VALUES (${record.id}, ${record.sourceBank}, ${JSON.stringify(record)}::jsonb, ${record.createdAt}::timestamptz)
+      ON CONFLICT (id) DO NOTHING
+    `;
+    return record;
+  }
   const db = await getDb();
   if (!db.transactions) {
     db.transactions = [];
@@ -273,6 +314,12 @@ export const addTransactionDb = async (record: TransactionRecord): Promise<Trans
 };
 
 export const deleteTransactionDb = async (id: string): Promise<boolean> => {
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonTxTable(sql);
+    await sql`DELETE FROM transactions_history WHERE id = ${id}`;
+    return true;
+  }
   const db = await getDb();
   if (!db.transactions) return false;
   const before = db.transactions.length;
@@ -285,6 +332,16 @@ export const deleteTransactionDb = async (id: string): Promise<boolean> => {
 };
 
 export const clearTransactionsByBankDb = async (bankName?: string): Promise<void> => {
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonTxTable(sql);
+    if (bankName && bankName !== 'ALL') {
+      await sql`DELETE FROM transactions_history WHERE source_bank = ${bankName}`;
+    } else {
+      await sql`DELETE FROM transactions_history`;
+    }
+    return;
+  }
   const db = await getDb();
   if (!db.transactions) return;
   if (bankName && bankName !== 'ALL') {
@@ -439,7 +496,7 @@ export const processTransferDb = async (
     createdAt: new Date().toISOString(),
   });
 
-  db.transactions.unshift({
+  const txRecord: TransactionRecord = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     refNo: input.refNo,
     type: input.type,
@@ -455,9 +512,10 @@ export const processTransferDb = async (
     total: totalDelta,
     date: input.date,
     createdAt: new Date().toISOString(),
-  });
+  };
 
   await saveDb(db);
+  await addTransactionDb(txRecord);
   return { success: true, newBalance: nextSourceBal };
 };
 
