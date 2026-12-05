@@ -257,16 +257,16 @@ export default function HistoryPage() {
             </div>
 
             <div className="space-y-3 text-sm border-t border-b border-slate-800 py-4">
-              <div className="flex justify-between"><span className="text-slate-400">Tanggal</span><span className="text-white">{selectedTx.date}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Bank Pengirim</span><span className="text-white font-medium">{selectedTx.sourceBank}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Nama Pengirim</span><span className="text-white">{selectedTx.senderName}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Rekening Pengirim</span><span className="text-white font-mono">{selectedTx.senderAccount}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Bank Tujuan</span><span className="text-blue-400 font-medium">{selectedTx.destinationBank}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Rekening Tujuan</span><span className="text-white font-mono">{selectedTx.destination}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Nama Penerima</span><span className="text-white">{selectedTx.destinationName || '-'}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Nominal</span><span className="text-white font-mono">Rp {selectedTx.amount.toLocaleString('id-ID')}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Biaya Admin</span><span className="text-white font-mono">Rp {selectedTx.adminFee.toLocaleString('id-ID')}</span></div>
-              <div className="flex justify-between pt-2 border-t border-slate-800 font-semibold">
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Date' : 'Tanggal'}</span><span className="text-white text-right">{selectedTx.date}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Sender Bank' : 'Bank Pengirim'}</span><span className="text-white font-medium text-right">{selectedTx.sourceBank}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Sender Name' : 'Nama Pengirim'}</span><span className="text-white text-right">{selectedTx.senderName}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Sender Account' : 'Rekening Pengirim'}</span><span className="text-white font-mono text-right">{selectedTx.senderAccount}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Beneficiary Bank' : 'Bank Tujuan'}</span><span className="text-blue-400 font-medium text-right">{selectedTx.destinationBank}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Beneficiary Account' : 'Rekening Tujuan'}</span><span className="text-white font-mono text-right">{selectedTx.destination}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Beneficiary Name' : 'Nama Penerima'}</span><span className="text-white text-right">{selectedTx.destinationName || '-'}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">Rp {selectedTx.amount.toLocaleString('id-ID')}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">Rp {selectedTx.adminFee.toLocaleString('id-ID')}</span></div>
+              <div className="flex justify-between gap-4 pt-2 border-t border-slate-800 font-semibold">
                 <span className="text-white">Total</span>
                 <span className="text-emerald-400 font-mono">Rp {selectedTx.total.toLocaleString('id-ID')}</span>
               </div>
@@ -298,13 +298,13 @@ export default function HistoryPage() {
                 onClick={() => handleDeleteOne(selectedTx.id)}
                 className="flex-1 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-sm font-medium cursor-pointer"
               >
-                Hapus
+                {selectedTx.type === 'remittance' ? 'Delete' : 'Hapus'}
               </button>
               <button
                 onClick={() => setSelectedTx(null)}
                 className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium cursor-pointer"
               >
-                Tutup
+                {selectedTx.type === 'remittance' ? 'Close' : 'Tutup'}
               </button>
             </div>
           </div>
