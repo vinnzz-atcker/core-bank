@@ -61,17 +61,12 @@ export default function HistoryPage() {
   };
 
   const handleClearBank = async () => {
-    if (transactions.length === 0) return;
-    const label = selectedBank === 'ALL' ? 'semua bank' : selectedBank;
-    if (!confirm(`Hapus semua history transfer untuk ${label}?`)) return;
+    if (transactions.length === 0 || selectedBank === 'ALL') return;
+    if (!confirm(`Hapus semua history transfer untuk ${selectedBank}?`)) return;
     setClearing(true);
     const res = await clearBankTransactions(selectedBank);
     if (res.success) {
-      if (selectedBank === 'ALL') {
-        setAllTransactions([]);
-      } else {
-        setAllTransactions((prev) => prev.filter((t) => t.sourceBank !== selectedBank));
-      }
+      setAllTransactions((prev) => prev.filter((t) => t.sourceBank !== selectedBank));
       setSelectedTx(null);
     }
     setClearing(false);
@@ -86,14 +81,14 @@ export default function HistoryPage() {
           <h1 className="text-3xl font-light text-white mb-1">Transfer History</h1>
           <p className="text-slate-400 text-sm">Semua riwayat proses transfer dan remittance di setiap bank.</p>
         </div>
-        {transactions.length > 0 && (
+        {selectedBank !== 'ALL' && transactions.length > 0 && (
           <button
             onClick={handleClearBank}
             disabled={clearing}
             className="px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-sm font-medium flex items-center space-x-2 transition-all w-fit cursor-pointer disabled:opacity-50"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            <span>{clearing ? 'Menghapus...' : selectedBank === 'ALL' ? 'Hapus Semua History' : `Hapus History ${selectedBank}`}</span>
+            <span>{clearing ? 'Menghapus...' : `Hapus History ${selectedBank}`}</span>
           </button>
         )}
       </div>

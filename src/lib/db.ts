@@ -346,23 +346,19 @@ export const deleteTransactionDb = async (id: string): Promise<boolean> => {
 };
 
 export const clearTransactionsByBankDb = async (bankName?: string): Promise<void> => {
+  const targetBank = bankName?.trim();
+  if (!targetBank || targetBank === 'ALL') {
+    return;
+  }
   const sql = getSql();
   if (sql) {
     await ensureNeonTxTable(sql);
-    if (bankName && bankName !== 'ALL') {
-      await sql`DELETE FROM transactions_history WHERE source_bank = ${bankName}`;
-    } else {
-      await sql`DELETE FROM transactions_history`;
-    }
+    await sql`DELETE FROM transactions_history WHERE source_bank = ${targetBank}`;
     return;
   }
   const db = await getDb();
   if (!db.transactions) return;
-  if (bankName && bankName !== 'ALL') {
-    db.transactions = db.transactions.filter((t) => t.sourceBank !== bankName);
-  } else {
-    db.transactions = [];
-  }
+  db.transactions = db.transactions.filter((t) => t.sourceBank !== targetBank);
   await saveDb(db);
 };
 
