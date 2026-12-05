@@ -186,7 +186,9 @@ export default function BankNotifications() {
                   />
                 </div>
                 <div>
-                  <div className="text-sm font-semibold text-white">Notifikasi</div>
+                  <div className="text-sm font-semibold text-white">
+                    {bankName.toLowerCase() === 'deutsche bank' ? 'Notifications' : 'Notifikasi'}
+                  </div>
                   <div className="text-[11px] text-slate-400">{bankName}</div>
                 </div>
               </div>
@@ -195,7 +197,7 @@ export default function BankNotifications() {
                   onClick={handleClear}
                   className="text-xs text-red-400 hover:text-red-300 cursor-pointer"
                 >
-                  Hapus Semua
+                  {bankName.toLowerCase() === 'deutsche bank' ? 'Clear All' : 'Hapus Semua'}
                 </button>
               )}
             </div>
@@ -203,7 +205,9 @@ export default function BankNotifications() {
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/70">
               {notifications.length === 0 ? (
                 <div className="py-8 text-center text-slate-500 text-xs">
-                  Belum ada notifikasi untuk {bankName}.
+                  {bankName.toLowerCase() === 'deutsche bank'
+                    ? `No notifications for ${bankName} yet.`
+                    : `Belum ada notifikasi untuk ${bankName}.`}
                 </div>
               ) : (
                 notifications.map((n) => (

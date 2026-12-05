@@ -102,11 +102,15 @@ export default function CheckBalancePage() {
     setIsEditingAccount(false);
   };
 
+  const isEnglish = bankName.toLowerCase() === 'deutsche bank';
+
   return (
     <div className="flex flex-col items-center justify-center h-full">
       <div className="glass-card rounded-3xl p-6 md:p-10 w-full max-w-xl relative overflow-hidden group">
         <div className="text-center relative z-10 mb-8 md:mb-10">
-          <h2 className="text-xs md:text-sm uppercase tracking-widest text-slate-400 font-medium mb-2">Total Saldo</h2>
+          <h2 className="text-xs md:text-sm uppercase tracking-widest text-slate-400 font-medium mb-2">
+            {isEnglish ? 'Total Balance' : 'Total Saldo'}
+          </h2>
           <div className="text-2xl md:text-4xl font-bold tracking-tight drop-shadow-md text-white">
             <span className="text-emerald-400 mr-2">Rp.</span>
             {balance !== null ? balance.toLocaleString('id-ID') : '...'}
@@ -135,11 +139,15 @@ export default function CheckBalancePage() {
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-2 md:gap-4">
               <div>
-                <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80 whitespace-nowrap">Nama Bank</div>
+                <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80 whitespace-nowrap">
+                  {isEnglish ? 'Bank Name' : 'Nama Bank'}
+                </div>
                 <div className="font-semibold text-sm md:text-lg text-white tracking-wide truncate">{bankName || '...'}</div>
               </div>
               <div className="text-right">
-                <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80 whitespace-nowrap">Nomor Rekening</div>
+                <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80 whitespace-nowrap">
+                  {isEnglish ? 'Account Number' : 'Nomor Rekening'}
+                </div>
                 
                 {isEditingAccount ? (
                   <div className="flex items-center justify-end mt-1">
@@ -170,7 +178,9 @@ export default function CheckBalancePage() {
             </div>
 
             <div className="pt-2">
-              <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80">Nama Pemilik</div>
+              <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80">
+                {isEnglish ? 'Account Holder' : 'Nama Pemilik'}
+              </div>
               {isEditingName ? (
                 <div className="flex items-center mt-1">
                   <input 
