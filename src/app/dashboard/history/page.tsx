@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { getTransactions, getBanks, deleteTransaction, clearBankTransactions } from '@/app/actions';
+import { getTransactions, deleteTransaction, clearBankTransactions } from '@/app/actions';
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import type { TransactionRecord } from '@/lib/db';
 import Image from 'next/image';
@@ -22,51 +22,43 @@ const getBankLogo = (bankName: string) => {
 };
 
 export default function HistoryPage() {
-  const [allTransactions, setAllTransactions] = useState<TransactionRecord[]>([]);
-  const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
-  const [selectedBank, setSelectedBank] = useState<string>('ALL');
+  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [activeBank, setActiveBank] = useState<string>('BCA');
   const [loading, setLoading] = useState(true);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (bankName: string) => {
     setLoading(true);
-    const [txs, bankList] = await Promise.all([
-      getTransactions('ALL'),
-      getBanks(),
-    ]);
-    setAllTransactions(txs);
-    setBanks(bankList);
+    const txs = await getTransactions(bankName);
+    setTransactions(txs);
     setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadData();
+    const selected = localStorage.getItem('selectedBank') || 'BCA';
+    setActiveBank(selected);
+    loadData(selected);
   }, [loadData]);
-
-  const transactions =
-    selectedBank === 'ALL'
-      ? allTransactions
-      : allTransactions.filter((t) => t.sourceBank === selectedBank);
 
   const handleDeleteOne = async (id: string) => {
     setDeletingId(id);
     const res = await deleteTransaction(id);
     if (res.success) {
-      setAllTransactions((prev) => prev.filter((t) => t.id !== id));
+      setTransactions((prev) => prev.filter((t) => t.id !== id));
       if (selectedTx?.id === id) setSelectedTx(null);
     }
     setDeletingId(null);
   };
 
   const handleClearBank = async () => {
-    if (transactions.length === 0 || selectedBank === 'ALL') return;
-    if (!confirm(`Hapus semua history transfer untuk ${selectedBank}?`)) return;
+    if (transactions.length === 0 || !activeBank) return;
+    if (!confirm(`Hapus semua history transfer untuk ${activeBank}?`)) return;
     setClearing(true);
-    const res = await clearBankTransactions(selectedBank);
+    const res = await clearBankTransactions(activeBank);
     if (res.success) {
-      setAllTransactions((prev) => prev.filter((t) => t.sourceBank !== selectedBank));
+      setTransactions([]);
       setSelectedTx(null);
     }
     setClearing(false);
@@ -77,48 +69,25 @@ export default function HistoryPage() {
   return (
     <div className="flex-1 flex flex-col pt-14 md:pt-16 pb-12 max-w-4xl mx-auto w-full">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-3xl font-light text-white mb-1">Transfer History</h1>
-          <p className="text-slate-400 text-sm">Semua riwayat proses transfer dan remittance di setiap bank.</p>
+        <div className="flex items-center space-x-3">
+          <div className="w-11 h-11 rounded-xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center p-1.5 shrink-0">
+            <Image src={getBankLogo(activeBank)} alt={activeBank} width={36} height={36} unoptimized className="object-contain w-full h-full" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-light text-white mb-0.5">Transfer History</h1>
+            <p className="text-slate-400 text-sm">Riwayat proses transfer dan remittance untuk <span className="text-white font-medium">{activeBank}</span>.</p>
+          </div>
         </div>
-        {selectedBank !== 'ALL' && transactions.length > 0 && (
+        {transactions.length > 0 && (
           <button
             onClick={handleClearBank}
             disabled={clearing}
             className="px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-sm font-medium flex items-center space-x-2 transition-all w-fit cursor-pointer disabled:opacity-50"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            <span>{clearing ? 'Menghapus...' : `Hapus History ${selectedBank}`}</span>
+            <span>{clearing ? 'Menghapus...' : `Hapus History ${activeBank}`}</span>
           </button>
         )}
-      </div>
-
-      {/* Bank Filter Tabs */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <button
-          onClick={() => setSelectedBank('ALL')}
-          className={`px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium transition-all cursor-pointer border ${
-            selectedBank === 'ALL'
-              ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
-              : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-          }`}
-        >
-          Semua Bank
-        </button>
-        {banks.map((bank) => (
-          <button
-            key={bank.id}
-            onClick={() => setSelectedBank(bank.name)}
-            className={`px-3.5 py-2 rounded-xl text-xs md:text-sm font-medium transition-all cursor-pointer border flex items-center space-x-2 ${
-              selectedBank === bank.name
-                ? 'bg-blue-600/20 border-blue-500/40 text-blue-300'
-                : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
-            }`}
-          >
-            <Image src={getBankLogo(bank.name)} alt={bank.name} width={24} height={16} unoptimized className="object-contain w-6 h-4" />
-            <span>{bank.name}</span>
-          </button>
-        ))}
       </div>
 
       {/* Summary Bar */}
@@ -143,9 +112,7 @@ export default function HistoryPage() {
           <div className="py-12 text-center space-y-2">
             <div className="text-slate-400 font-medium">Belum ada riwayat transfer</div>
             <div className="text-slate-500 text-sm">
-              {selectedBank === 'ALL'
-                ? 'Lakukan transfer atau remittance untuk melihat riwayatnya di sini.'
-                : `Tidak ada riwayat transfer untuk bank ${selectedBank}.`}
+              Tidak ada riwayat transfer untuk bank {activeBank}.
             </div>
           </div>
         ) : (
