@@ -22,7 +22,7 @@ const getBankLogo = (bankName: string) => {
 };
 
 export default function HistoryPage() {
-  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [allTransactions, setAllTransactions] = useState<TransactionRecord[]>([]);
   const [banks, setBanks] = useState<{ id: string; name: string }[]>([]);
   const [selectedBank, setSelectedBank] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
@@ -30,26 +30,31 @@ export default function HistoryPage() {
   const [clearing, setClearing] = useState(false);
   const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
 
-  const loadData = useCallback(async (bankFilter: string) => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     const [txs, bankList] = await Promise.all([
-      getTransactions(bankFilter),
+      getTransactions('ALL'),
       getBanks(),
     ]);
-    setTransactions(txs);
+    setAllTransactions(txs);
     setBanks(bankList);
     setLoading(false);
   }, []);
 
   useEffect(() => {
-    loadData(selectedBank);
-  }, [selectedBank, loadData]);
+    loadData();
+  }, [loadData]);
+
+  const transactions =
+    selectedBank === 'ALL'
+      ? allTransactions
+      : allTransactions.filter((t) => t.sourceBank === selectedBank);
 
   const handleDeleteOne = async (id: string) => {
     setDeletingId(id);
     const res = await deleteTransaction(id);
     if (res.success) {
-      setTransactions((prev) => prev.filter((t) => t.id !== id));
+      setAllTransactions((prev) => prev.filter((t) => t.id !== id));
       if (selectedTx?.id === id) setSelectedTx(null);
     }
     setDeletingId(null);
@@ -62,7 +67,11 @@ export default function HistoryPage() {
     setClearing(true);
     const res = await clearBankTransactions(selectedBank);
     if (res.success) {
-      setTransactions([]);
+      if (selectedBank === 'ALL') {
+        setAllTransactions([]);
+      } else {
+        setAllTransactions((prev) => prev.filter((t) => t.sourceBank !== selectedBank));
+      }
       setSelectedTx(null);
     }
     setClearing(false);
@@ -71,7 +80,7 @@ export default function HistoryPage() {
   const totalAmount = transactions.reduce((sum, t) => sum + t.total, 0);
 
   return (
-    <div className="flex-1 flex flex-col pt-8 pb-12 max-w-4xl mx-auto w-full">
+    <div className="flex-1 flex flex-col pt-14 md:pt-16 pb-12 max-w-4xl mx-auto w-full">
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-light text-white mb-1">Transfer History</h1>
@@ -111,7 +120,7 @@ export default function HistoryPage() {
                 : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:text-white hover:border-slate-700'
             }`}
           >
-            <Image src={getBankLogo(bank.name)} alt={bank.name} width={18} height={18} className="object-contain w-4 h-4" />
+            <Image src={getBankLogo(bank.name)} alt={bank.name} width={24} height={16} unoptimized className="object-contain w-6 h-4" />
             <span>{bank.name}</span>
           </button>
         ))}
@@ -149,17 +158,17 @@ export default function HistoryPage() {
             {transactions.map((tx) => (
               <div
                 key={tx.id}
-                className="bg-slate-900/70 hover:bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all"
+                className="bg-slate-900/70 hover:bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all overflow-hidden"
               >
-                <div className="flex items-start md:items-center space-x-4 cursor-pointer flex-1" onClick={() => setSelectedTx(tx)}>
+                <div className="flex items-start md:items-center space-x-4 cursor-pointer flex-1 min-w-0" onClick={() => setSelectedTx(tx)}>
                   <div className="w-12 h-12 rounded-xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center p-2 shrink-0">
                     <Image src={getBankLogo(tx.sourceBank)} alt={tx.sourceBank} width={40} height={40} unoptimized className="object-contain w-full h-full" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-semibold text-white text-sm md:text-base">{tx.sourceBank}</span>
                       <span className="text-slate-500 text-xs">→</span>
-                      <span className="text-blue-400 font-medium text-sm md:text-base">
+                      <span className="text-blue-400 font-medium text-sm md:text-base break-all">
                         {tx.destinationBank || 'Bank'} ({tx.destination})
                       </span>
                       <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
@@ -175,9 +184,9 @@ export default function HistoryPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between md:justify-end gap-4 shrink-0">
-                  <div className="text-left md:text-right">
-                    <div className="text-base md:text-lg font-semibold text-red-400 font-mono">
+                <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-800/60">
+                  <div className="text-left lg:text-right">
+                    <div className="text-sm md:text-base font-semibold text-red-400 font-mono whitespace-nowrap">
                       - Rp {tx.total.toLocaleString('id-ID')}
                     </div>
                     {tx.adminFee > 0 && (
