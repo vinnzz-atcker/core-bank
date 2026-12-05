@@ -89,7 +89,11 @@ export async function logout() {
 export async function getUserSession() {
   const session = cookies().get('auth_session');
   if (!session) return null;
-  return JSON.parse(session.value);
+  try {
+    return JSON.parse(session.value);
+  } catch {
+    return null;
+  }
 }
 
 export async function getBalance(bankName?: string) {
@@ -119,10 +123,15 @@ export async function transferFunds(formData: FormData) {
   const type = (formData.get('type') as 'transfer' | 'remittance') || 'transfer';
   const destinationBank = (formData.get('destinationBank') as string) || '';
   const destinationName = (formData.get('destinationName') as string) || '';
-  const senderName = (formData.get('senderName') as string) || session.name;
-  const senderAccount = (formData.get('senderAccount') as string) || session.account_number;
-  const baseAmount = Number(formData.get('baseAmount')) || amount;
+  const senderName = (formData.get('senderName') as string) || '';
+  const senderAccount = (formData.get('senderAccount') as string) || '';
+  const rawBaseAmount = formData.get('baseAmount');
+  const baseAmount = rawBaseAmount !== null ? Number(rawBaseAmount) : amount;
   const adminFee = Number(formData.get('adminFee')) || 0;
+
+  if (!Number.isFinite(baseAmount) || baseAmount <= 0 || !Number.isFinite(adminFee) || adminFee < 0) {
+    return { success: false, error: 'Invalid input' };
+  }
   const country = (formData.get('country') as string) || undefined;
   const refNo = (formData.get('refNo') as string) || `TRF-${Date.now().toString().slice(-8)}`;
   const date = (formData.get('date') as string) || new Date().toLocaleString('id-ID');

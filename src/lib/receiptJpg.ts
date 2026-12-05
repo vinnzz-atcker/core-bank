@@ -151,17 +151,18 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.fillText('SENDER DETAILS', col1X, sectionY);
   ctx.fillText('BENEFICIARY DETAILS', col2X, sectionY);
 
+  const maxFieldWidth = width / 2 - padX - 24;
   const drawField = (x: number, y: number, label: string, value: string, mono = false) => {
     ctx.textAlign = 'left';
     ctx.font = '400 23px system-ui, -apple-system, sans-serif';
     ctx.fillStyle = '#64748b';
-    ctx.fillText(label, x, y);
+    ctx.fillText(label, x, y, maxFieldWidth);
 
     ctx.fillStyle = mono ? '#cbd5e1' : '#ffffff';
     ctx.font = mono
       ? '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
       : '500 28px system-ui, -apple-system, sans-serif';
-    ctx.fillText(value || '-', x, y + 40);
+    ctx.fillText(value || '-', x, y + 40, maxFieldWidth);
   };
 
   drawField(col1X, 594, 'Name', data.senderName);
