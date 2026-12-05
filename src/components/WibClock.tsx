@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { getWibTime } from '@/app/actions';
 
-const formatWib = (epochMs: number) => {
+const formatWib = (epochMs: number, isEnglish: boolean) => {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Jakarta',
     day: '2-digit',
@@ -16,15 +17,19 @@ const formatWib = (epochMs: number) => {
   }).formatToParts(new Date(epochMs));
 
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
-  return `Tanggal : ${get('day')}/${get('month')}/${get('year')}, Jam: ${get('hour')}:${get('minute')}:${get('second')} WIB`;
+  const dateLabel = isEnglish ? 'Date' : 'Tanggal';
+  const timeLabel = isEnglish ? 'Time' : 'Jam';
+  return `${dateLabel} : ${get('day')}/${get('month')}/${get('year')}, ${timeLabel}: ${get('hour')}:${get('minute')}:${get('second')} WIB`;
 };
 
 export default function WibClock() {
+  const pathname = usePathname();
   const [display, setDisplay] = useState<string>('');
 
   useEffect(() => {
     let offsetMs = 0;
     let active = true;
+    const isEnglish = (localStorage.getItem('selectedBank') || '').toLowerCase() === 'deutsche bank';
 
     const syncApi = async () => {
       const before = Date.now();
@@ -33,14 +38,14 @@ export default function WibClock() {
       if (!active) return;
       const rttHalf = Math.round((after - before) / 2);
       offsetMs = res.epochMs + rttHalf - after;
-      setDisplay(formatWib(Date.now() + offsetMs));
+      setDisplay(formatWib(Date.now() + offsetMs, isEnglish));
     };
 
-    setDisplay(formatWib(Date.now()));
+    setDisplay(formatWib(Date.now(), isEnglish));
     syncApi();
 
     const tickInterval = setInterval(() => {
-      setDisplay(formatWib(Date.now() + offsetMs));
+      setDisplay(formatWib(Date.now() + offsetMs, isEnglish));
     }, 1000);
 
     const resyncInterval = setInterval(syncApi, 5 * 60 * 1000);
@@ -50,7 +55,7 @@ export default function WibClock() {
       clearInterval(tickInterval);
       clearInterval(resyncInterval);
     };
-  }, []);
+  }, [pathname]);
 
   return (
     <div className="absolute top-5 left-4 md:top-8 md:left-8 z-40 pointer-events-none">
@@ -60,3 +65,4 @@ export default function WibClock() {
     </div>
   );
 }
+

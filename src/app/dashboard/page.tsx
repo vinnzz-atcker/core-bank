@@ -108,7 +108,7 @@ export default function CheckBalancePage() {
         <div className="text-center relative z-10 mb-8 md:mb-10">
           <h2 className="text-xs md:text-sm uppercase tracking-widest text-slate-400 font-medium mb-2">Total Saldo</h2>
           <div className="text-2xl md:text-4xl font-bold tracking-tight drop-shadow-md text-white">
-            <span className="text-emerald-400 mr-2">Rp</span>
+            <span className="text-emerald-400 mr-2">Rp.</span>
             {balance !== null ? balance.toLocaleString('id-ID') : '...'}
           </div>
           {balance !== null && (
