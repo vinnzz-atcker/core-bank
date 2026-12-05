@@ -1,5 +1,6 @@
 import Sidebar from '@/components/Sidebar';
 import BankNotifications from '@/components/BankNotifications';
+import WibClock from '@/components/WibClock';
 import { getUserSession } from '../actions';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
@@ -22,6 +23,9 @@ export default async function DashboardLayout({
         {/* Background Ambient */}
         <div className="absolute top-[10%] right-[10%] w-[30%] h-[30%] bg-blue-600 rounded-full blur-[150px] opacity-10 pointer-events-none"></div>
         
+        {/* Real-time WIB Clock (Top Left) */}
+        <WibClock />
+
         {/* Notifications Bell (Top Right) */}
         <BankNotifications />
 

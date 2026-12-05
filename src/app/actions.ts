@@ -159,6 +159,27 @@ export async function getLiveExchangeRates() {
   return fetchLiveExchangeRates();
 }
 
+export async function getWibTime(): Promise<{ epochMs: number; isLive: boolean }> {
+  try {
+    const res = await fetch('https://timeapi.io/api/time/current/zone?timeZone=Asia/Jakarta', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.dateTime) {
+        const parsed = new Date(`${data.dateTime}+07:00`).getTime();
+        if (Number.isFinite(parsed)) {
+          return { epochMs: parsed, isLive: true };
+        }
+      }
+    }
+  } catch {
+    // Fallback to server UTC clock formatted in Asia/Jakarta
+  }
+  return { epochMs: Date.now(), isLive: false };
+}
+
 export async function depositFunds(formData: FormData) {
   const rawAmount = Number(formData.get('amount'));
   const currency = ((formData.get('currency') as string) || 'IDR') as CurrencyCode;
