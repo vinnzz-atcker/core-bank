@@ -58,9 +58,12 @@ export default function WibClock() {
   }, [pathname]);
 
   return (
-    <div className="absolute top-5 left-4 md:top-8 md:left-8 z-40 pointer-events-none">
-      <div className="text-white text-xs sm:text-sm md:text-base font-medium tracking-wide drop-shadow-sm font-mono">
-        {display || 'Tanggal : --/--/----, Jam: --:--:-- WIB'}
+    <div className="absolute top-4 left-4 md:top-8 md:left-8 z-40 pointer-events-none">
+      <div className="inline-flex items-center space-x-2.5 bg-slate-800/80 backdrop-blur-md border border-slate-700/80 rounded-2xl px-3.5 py-2 md:px-4 md:py-2.5 shadow-lg">
+        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+        <span className="text-white text-xs sm:text-sm font-medium tracking-wide tabular-nums">
+          {display || 'Tanggal : --/--/----, Jam: --:--:-- WIB'}
+        </span>
       </div>
     </div>
   );
