@@ -44,17 +44,17 @@ export default function Sidebar({ user: _user }: { user?: { name: string, accoun
 
   return (
     <aside className="fixed bottom-0 left-0 w-full md:relative md:w-72 border-t md:border-t-0 md:border-r border-slate-800/50 bg-slate-900/95 md:bg-slate-900/50 backdrop-blur-xl flex flex-row md:flex-col p-2 md:p-6 h-auto md:h-full z-50">
-      <div className="hidden md:flex items-center space-x-3 mb-10">
+      <div className="hidden md:flex flex-col space-y-2.5 mb-10">
         {bankName && (
           <>
-            <div className="w-11 h-11 rounded-xl bg-slate-800/80 border border-slate-700/70 flex items-center justify-center p-1.5 shrink-0">
+            <div className="h-11 w-32 flex items-center justify-start">
               <Image
                 src={getBankLogo(bankName)}
                 alt={bankName}
-                width={36}
-                height={36}
+                width={128}
+                height={44}
                 unoptimized
-                className="object-contain w-full h-full"
+                className="object-contain object-left w-full h-full drop-shadow-md"
               />
             </div>
             <div className="text-lg font-bold tracking-tight text-white truncate">{bankName}</div>
