@@ -389,8 +389,8 @@ export const processTransferDb = async (
   if (!db.notifications) db.notifications = [];
   if (!db.transactions) db.transactions = [];
 
-  // Credit destination internal bank if account number matches
-  if (input.type === 'transfer' && input.destinationBank && input.destinationBank !== input.sourceBank) {
+  // Credit destination internal bank if account number matches (works for both transfer and remittance)
+  if (input.destinationBank && input.destinationBank !== input.sourceBank) {
     const isKnownBank = db.banks.some((b) => b.name === input.destinationBank);
     if (isKnownBank) {
       const targetSaved = user.bank_profiles[input.destinationBank];

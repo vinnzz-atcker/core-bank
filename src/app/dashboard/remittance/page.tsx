@@ -24,13 +24,13 @@ const getBankLogo = (bankName: string) => {
 export default function RemittancePage() {
   const [destination, setDestination] = useState('');
   const [destinationName, setDestinationName] = useState('');
-  const [country, setCountry] = useState('US');
+  const [destinationBank, setDestinationBank] = useState('BCA');
   const [amount, setAmount] = useState('');
   const [currency, setCurrency] = useState<CurrencyCode>('IDR');
   const [rates, setRates] = useState<Record<CurrencyCode, number>>(EXCHANGE_RATES);
   const [adminFeeInput, setAdminFeeInput] = useState('');
   const [sourceBank, setSourceBank] = useState('');
-  const [status, setStatus] = useState<{type: 'success' | 'error', message: string, destination?: string, destinationName?: string, country?: string, amount?: number, adminFee?: number, total?: number, newBalance?: number, sourceBank?: string, refNo?: string, date?: string, senderName?: string, senderAccount?: string} | null>(null);
+  const [status, setStatus] = useState<{type: 'success' | 'error', message: string, destination?: string, destinationName?: string, destinationBank?: string, amount?: number, adminFee?: number, total?: number, newBalance?: number, sourceBank?: string, refNo?: string, date?: string, senderName?: string, senderAccount?: string} | null>(null);
   const [loading, setLoading] = useState(false);
   const [senderName, setSenderName] = useState('');
   const [senderAccount, setSenderAccount] = useState('');
@@ -63,8 +63,8 @@ export default function RemittancePage() {
     const formData = new FormData();
     formData.append('type', 'remittance');
     formData.append('destination', destination);
+    formData.append('destinationBank', destinationBank);
     formData.append('destinationName', destinationName);
-    formData.append('country', country);
     formData.append('sourceBank', sourceBank);
     formData.append('senderName', senderName);
     formData.append('senderAccount', senderAccount);
@@ -83,7 +83,7 @@ export default function RemittancePage() {
         message: 'REMITTANCE SUCCESSFUL',
         destination: destination,
         destinationName: destinationName,
-        country: country,
+        destinationBank: destinationBank,
         amount: numericAmount,
         adminFee: fee,
         total: totalAmount,
@@ -177,8 +177,8 @@ export default function RemittancePage() {
                         <div className="font-mono text-slate-300 text-sm">{status.destination}</div>
                       </div>
                       <div>
-                        <div className="text-xs text-slate-500 mb-0.5">Country</div>
-                        <div className="font-medium text-white text-sm">{status.country}</div>
+                        <div className="text-xs text-slate-500 mb-0.5">Bank</div>
+                        <div className="font-medium text-white text-sm">{status.destinationBank}</div>
                       </div>
                     </div>
                   </div>
@@ -216,7 +216,7 @@ export default function RemittancePage() {
                     sourceBank: status.sourceBank || '',
                     senderName: status.senderName || '',
                     senderAccount: status.senderAccount || '',
-                    destinationBank: status.country ? `${status.country} (Remittance)` : 'International',
+                    destinationBank: status.destinationBank || '',
                     destination: status.destination || '',
                     destinationName: status.destinationName || '',
                     amount: status.amount || 0,
@@ -242,18 +242,20 @@ export default function RemittancePage() {
             
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <label className="text-sm text-slate-300 font-medium pl-1">Destination Country</label>
+                <label className="text-sm text-slate-300 font-medium pl-1">Destination Bank</label>
                 <select 
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
+                  value={destinationBank}
+                  onChange={(e) => setDestinationBank(e.target.value)}
                   className="w-full glass-input rounded-xl py-3 px-4 text-sm appearance-none"
                 >
-                  <option value="US">United States (USD)</option>
-                  <option value="SG">Singapore (SGD)</option>
-                  <option value="JP">Japan (JPY)</option>
-                  <option value="EU">Europe (EUR)</option>
-                  <option value="UK">United Kingdom (GBP)</option>
-                  <option value="MY">Malaysia (MYR)</option>
+                  <option value="BCA">BCA</option>
+                  <option value="Bank Mandiri">Bank Mandiri</option>
+                  <option value="BRI">BRI</option>
+                  <option value="BNI">BNI</option>
+                  <option value="BSI">BSI</option>
+                  <option value="OCBC">OCBC</option>
+                  <option value="Deutsche Bank">Deutsche Bank</option>
+                  <option value="Core Bank">Core Bank</option>
                 </select>
               </div>
               
