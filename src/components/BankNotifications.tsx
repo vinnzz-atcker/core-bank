@@ -39,16 +39,30 @@ export default function BankNotifications() {
   const [isOpen, setIsOpen] = useState(false);
   const [toast, setToast] = useState<BankNotification | null>(null);
   const shownIdsRef = useRef<Set<string>>(new Set());
+  const latestTopIdRef = useRef<string | null>(null);
+  const initializedRef = useRef<boolean>(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const fetchNotifications = useCallback(async (targetBank: string) => {
-    const list = await getBankNotifications(targetBank);
-    setNotifications(list);
+    try {
+      const list = await getBankNotifications(targetBank);
+      if (!Array.isArray(list)) return;
+      setNotifications(list);
 
-    const newestUnread = list.find((n) => !n.read && !shownIdsRef.current.has(n.id));
-    if (newestUnread) {
-      shownIdsRef.current.add(newestUnread.id);
-      setToast(newestUnread);
+      const topId = list[0]?.id ?? null;
+      if (initializedRef.current && topId && topId !== latestTopIdRef.current) {
+        window.dispatchEvent(new Event('bank-live-sync'));
+      }
+      latestTopIdRef.current = topId;
+      initializedRef.current = true;
+
+      const newestUnread = list.find((n) => !n.read && !shownIdsRef.current.has(n.id));
+      if (newestUnread) {
+        shownIdsRef.current.add(newestUnread.id);
+        setToast(newestUnread);
+      }
+    } catch {
+      // Ignore transient network errors during background polling
     }
   }, []);
 
@@ -65,7 +79,18 @@ export default function BankNotifications() {
       fetchNotifications(selected);
     };
     window.addEventListener('refresh-notifications', onRefresh);
-    return () => window.removeEventListener('refresh-notifications', onRefresh);
+
+    const pollInterval = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      const selected = localStorage.getItem('selectedBank') || 'BCA';
+      setBankName(selected);
+      fetchNotifications(selected);
+    }, 3000);
+
+    return () => {
+      window.removeEventListener('refresh-notifications', onRefresh);
+      clearInterval(pollInterval);
+    };
   }, [fetchNotifications]);
 
   useEffect(() => {

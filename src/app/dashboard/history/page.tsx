@@ -29,17 +29,34 @@ export default function HistoryPage() {
   const [clearing, setClearing] = useState(false);
   const [selectedTx, setSelectedTx] = useState<TransactionRecord | null>(null);
 
-  const loadData = useCallback(async (bankName: string) => {
-    setLoading(true);
-    const txs = await getTransactions(bankName);
-    setTransactions(txs);
-    setLoading(false);
+  const loadData = useCallback(async (bankName: string, silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const txs = await getTransactions(bankName);
+      setTransactions(txs);
+    } finally {
+      if (!silent) setLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     const selected = localStorage.getItem('selectedBank') || 'BCA';
     setActiveBank(selected);
-    loadData(selected);
+    loadData(selected, false);
+
+    const refreshSilent = () => {
+      if (document.visibilityState === 'hidden') return;
+      const cur = localStorage.getItem('selectedBank') || 'BCA';
+      setActiveBank(cur);
+      loadData(cur, true);
+    };
+
+    const pollInterval = setInterval(refreshSilent, 4000);
+    window.addEventListener('bank-live-sync', refreshSilent);
+    return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener('bank-live-sync', refreshSilent);
+    };
   }, [loadData]);
 
   const handleDeleteOne = async (id: string) => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { getBalance, getBankProfile, updateBankProfile, getLiveExchangeRates } from '../actions';
 import Image from 'next/image';
 import { EXCHANGE_RATES, type CurrencyCode } from '@/lib/currency';
@@ -35,28 +35,50 @@ export default function CheckBalancePage() {
   const [newUserName, setNewUserName] = useState('');
   const [isUpdatingName, setIsUpdatingName] = useState(false);
 
+  const editingAccountRef = useRef(false);
+  const editingNameRef = useRef(false);
+  editingAccountRef.current = isEditingAccount;
+  editingNameRef.current = isEditingName;
+
   useEffect(() => {
-    const syncDashboard = () => {
+    const syncLive = () => {
       const selectedBank = localStorage.getItem('selectedBank') || 'BCA';
       setBankName(selectedBank);
-      getBalance(selectedBank).then(setBalance);
-      getLiveExchangeRates().then((res) => setRates(res.rates));
-      getBankProfile(selectedBank).then(profile => {
+      getBankProfile(selectedBank).then((profile) => {
         if (profile) {
+          if (typeof profile.balance === 'number') {
+            setBalance(profile.balance);
+          } else {
+            getBalance(selectedBank).then(setBalance);
+          }
           setAccountNo(profile.account_number);
-          setNewAccountNo(profile.account_number);
+          if (!editingAccountRef.current) {
+            setNewAccountNo(profile.account_number);
+          }
           setUserName(profile.name);
-          setNewUserName(profile.name);
+          if (!editingNameRef.current) {
+            setNewUserName(profile.name);
+          }
         }
       });
     };
 
-    syncDashboard();
-    window.addEventListener('focus', syncDashboard);
-    window.addEventListener('refresh-notifications', syncDashboard);
+    syncLive();
+    getLiveExchangeRates().then((res) => setRates(res.rates));
+
+    const pollInterval = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      syncLive();
+    }, 3000);
+
+    window.addEventListener('focus', syncLive);
+    window.addEventListener('refresh-notifications', syncLive);
+    window.addEventListener('bank-live-sync', syncLive);
     return () => {
-      window.removeEventListener('focus', syncDashboard);
-      window.removeEventListener('refresh-notifications', syncDashboard);
+      clearInterval(pollInterval);
+      window.removeEventListener('focus', syncLive);
+      window.removeEventListener('refresh-notifications', syncLive);
+      window.removeEventListener('bank-live-sync', syncLive);
     };
   }, []);
 
