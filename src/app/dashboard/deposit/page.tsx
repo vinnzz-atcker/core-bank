@@ -55,7 +55,7 @@ export default function DepositPage() {
       <div className="mb-8">
         <h1 className="text-3xl font-light text-white mb-2">Deposit Funds</h1>
         <p className="text-slate-400">
-          Add funds to your Global Server <span className="text-emerald-400 font-medium">{bankName}</span> account balance.
+          Add funds to your Global Server <span className="text-emerald-400 font-medium">{bankName.replace(/ \(S2S\)$/i, '')}</span> account balance.
         </p>
       </div>
 
@@ -78,7 +78,7 @@ export default function DepositPage() {
               <div className="pt-6 border-t border-slate-800">
                 <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-800 text-sm">
                   <span className="text-slate-400">Bank Account</span>
-                  <span className="text-white font-medium">{bankName}</span>
+                  <span className="text-white font-medium">{bankName.replace(/ \(S2S\)$/i, '')}</span>
                 </div>
                 <div className="flex justify-between items-center mb-4 pb-4 border-b border-slate-800 text-sm">
                   <span className="text-slate-400">Transaction Type</span>

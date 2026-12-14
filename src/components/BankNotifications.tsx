@@ -214,7 +214,7 @@ export default function BankNotifications() {
                   <div className="text-sm font-semibold text-white">
                     {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank' ? 'Notifications' : 'Notifikasi'}
                   </div>
-                  <div className="text-[11px] text-slate-400">{bankName}</div>
+                  <div className="text-[11px] text-slate-400">{bankName.replace(/ \(S2S\)$/i, '')}</div>
                 </div>
               </div>
               {notifications.length > 0 && (
@@ -231,8 +231,8 @@ export default function BankNotifications() {
               {notifications.length === 0 ? (
                 <div className="py-8 text-center text-slate-500 text-xs">
                   {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank'
-                    ? `No notifications for ${bankName} yet.`
-                    : `Belum ada notifikasi untuk ${bankName}.`}
+                    ? `No notifications for ${bankName.replace(/ \(S2S\)$/i, '')} yet.`
+                    : `Belum ada notifikasi untuk ${bankName.replace(/ \(S2S\)$/i, '')}.`}
                 </div>
               ) : (
                 notifications.map((n) => (

@@ -164,7 +164,7 @@ export default function CheckBalancePage() {
                 <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80 whitespace-nowrap">
                   {isEnglish ? 'Bank Name' : 'Nama Bank'}
                 </div>
-                <div className="font-semibold text-sm md:text-lg text-white tracking-wide truncate">{bankName || '...'}</div>
+                <div className="font-semibold text-sm md:text-lg text-white tracking-wide truncate">{bankName ? bankName.replace(/ \(S2S\)$/i, '') : '...'}</div>
               </div>
               <div className="text-right">
                 <div className="text-[9px] md:text-[10px] text-slate-400 uppercase tracking-widest mb-1 opacity-80 whitespace-nowrap">

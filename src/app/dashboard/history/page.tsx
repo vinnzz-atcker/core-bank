@@ -92,7 +92,7 @@ export default function HistoryPage() {
           </div>
           <div>
             <h1 className="text-3xl font-light text-white mb-0.5">Transfer History</h1>
-            <p className="text-slate-400 text-sm">Riwayat proses transfer dan remittance untuk <span className="text-white font-medium">{activeBank}</span>.</p>
+            <p className="text-slate-400 text-sm">Riwayat proses transfer dan remittance untuk <span className="text-white font-medium">{activeBank.replace(/ \(S2S\)$/i, '')}</span>.</p>
           </div>
         </div>
         {transactions.length > 0 && (
@@ -102,7 +102,7 @@ export default function HistoryPage() {
             className="px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-sm font-medium flex items-center space-x-2 transition-all w-fit cursor-pointer disabled:opacity-50"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            <span>{clearing ? 'Menghapus...' : `Hapus History ${activeBank}`}</span>
+            <span>{clearing ? 'Menghapus...' : `Hapus History ${activeBank.replace(/ \(S2S\)$/i, '')}`}</span>
           </button>
         )}
       </div>
@@ -129,7 +129,7 @@ export default function HistoryPage() {
           <div className="py-12 text-center space-y-2">
             <div className="text-slate-400 font-medium">Belum ada riwayat transfer</div>
             <div className="text-slate-500 text-sm">
-              Tidak ada riwayat transfer untuk bank {activeBank}.
+              Tidak ada riwayat transfer untuk bank {activeBank.replace(/ \(S2S\)$/i, '')}.
             </div>
           </div>
         ) : (
