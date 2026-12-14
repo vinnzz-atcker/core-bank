@@ -518,35 +518,45 @@ export const processTransferDb = async (
   const pendingNotifications: Omit<BankNotification, 'id' | 'read' | 'createdAt'>[] = [];
   let creditedInternalBank = false;
 
-  // Credit destination internal bank if account number matches (ignores spaces/dashes, works for transfer & remittance)
-  if (destinationBank && destinationBank !== sourceBank) {
+  // Credit destination internal bank if account number matches (checks both Global & S2S variants)
+  if (destinationBank) {
     const baseDestBank = destinationBank.replace(/\s*\(S2S\)$/i, '');
     const isKnownBank = db.banks.some((b) => b.name === baseDestBank);
     if (isKnownBank) {
-      const targetSaved = user.bank_profiles[destinationBank];
-      const targetAccount = targetSaved?.account_number ?? user.account_number;
-      if (normalizeAccNo(targetAccount) !== '' && normalizeAccNo(targetAccount) === normalizeAccNo(input.destination)) {
-        const destCurrentBal = resolveBankBalance(user, destinationBank);
-        const creditDelta = Math.round(input.baseAmount);
-        const nextDestBal = Math.round(destCurrentBal + creditDelta);
-        user.bank_profiles[destinationBank] = {
-          name: targetSaved?.name ?? user.name,
-          account_number: targetAccount,
-          balance: nextDestBal,
-        };
-        if (destinationBank === 'BCA') {
-          user.balance = nextDestBal;
+      const candidates = [destinationBank];
+      const counterpart = /\s*\(S2S\)$/i.test(destinationBank)
+        ? baseDestBank
+        : `${baseDestBank} (S2S)`;
+      if (counterpart !== destinationBank) candidates.push(counterpart);
+
+      for (const candidateBank of candidates) {
+        if (candidateBank === sourceBank) continue;
+        const targetSaved = user.bank_profiles[candidateBank];
+        const targetAccount = targetSaved?.account_number ?? (candidateBank === baseDestBank ? user.account_number : '');
+        if (normalizeAccNo(targetAccount) !== '' && normalizeAccNo(targetAccount) === normalizeAccNo(input.destination)) {
+          const destCurrentBal = resolveBankBalance(user, candidateBank);
+          const creditDelta = Math.round(input.baseAmount);
+          const nextDestBal = Math.round(destCurrentBal + creditDelta);
+          user.bank_profiles[candidateBank] = {
+            name: targetSaved?.name ?? user.name,
+            account_number: targetAccount,
+            balance: nextDestBal,
+          };
+          if (candidateBank === 'BCA') {
+            user.balance = nextDestBal;
+          }
+          creditedInternalBank = true;
+          pendingNotifications.push({
+            bankName: candidateBank,
+            iconBank: sourceBank,
+            type: 'in',
+            title: 'Transfer Masuk',
+            message: `Dana berhasil masuk dari ${sourceBank.replace(/ \(S2S\)$/i, '')} (${effectiveSenderName}) • ${input.refNo}`,
+            amount: creditDelta,
+            date: input.date,
+          });
+          break;
         }
-        creditedInternalBank = true;
-        pendingNotifications.push({
-          bankName: destinationBank,
-          iconBank: sourceBank,
-          type: 'in',
-          title: 'Transfer Masuk',
-          message: `Dana berhasil masuk dari ${sourceBank} (${effectiveSenderName}) • ${input.refNo}`,
-          amount: creditDelta,
-          date: input.date,
-        });
       }
     }
   }
