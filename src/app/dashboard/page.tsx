@@ -7,7 +7,7 @@ import { EXCHANGE_RATES, type CurrencyCode } from '@/lib/currency';
 
 const getBankLogo = (bankName: string) => {
   if (!bankName) return '/logos/logo.svg';
-  switch (bankName.toLowerCase()) {
+  switch (bankName.toLowerCase().replace(/ \(s2s\)$/, '')) {
     case 'bca': return '/logos/bca-2.png';
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
@@ -124,7 +124,7 @@ export default function CheckBalancePage() {
     setIsEditingAccount(false);
   };
 
-  const isEnglish = bankName.toLowerCase() === 'deutsche bank';
+  const isEnglish = bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank';
 
   return (
     <div className="flex flex-col items-center justify-center h-full">

@@ -8,7 +8,7 @@ import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
   if (!bankName) return '/logos/logo.svg';
-  switch (bankName.toLowerCase()) {
+  switch (bankName.toLowerCase().replace(/ \(s2s\)$/, '')) {
     case 'bca': return '/logos/bca-2.png';
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';

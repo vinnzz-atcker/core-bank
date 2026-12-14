@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { login, getBanks } from '@/app/actions';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
-  switch (bankName.toLowerCase()) {
+  switch (bankName.toLowerCase().replace(/ \(s2s\)$/, '')) {
     case 'bca': return '/logos/bca-2.png';
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
@@ -28,10 +29,13 @@ interface BankItem {
 export default function LoginPortal({
   initialSuccess,
   initialBanks,
+  mode = 'global',
 }: {
   initialSuccess: boolean;
   initialBanks: BankItem[];
+  mode?: 'global' | 's2s';
 }) {
+  const isS2s = mode === 's2s';
   const [account, setAccount] = useState('admin');
   const [password, setPassword] = useState('bank');
   const [error, setError] = useState('');
@@ -75,9 +79,21 @@ export default function LoginPortal({
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600 rounded-full blur-[120px] opacity-20"></div>
         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-emerald-500 rounded-full blur-[120px] opacity-20"></div>
 
+        {/* Top-Right Switcher Button */}
+        <div className="fixed top-4 right-4 md:top-8 md:right-8 z-50">
+          <Link
+            href={isS2s ? '/' : '/server-to-server'}
+            className="px-4 py-2.5 rounded-2xl bg-slate-800/85 hover:bg-slate-700 backdrop-blur-md border border-slate-700 hover:border-blue-500/50 text-slate-200 hover:text-white text-xs md:text-sm font-medium flex items-center space-x-2 shadow-lg transition-all"
+          >
+            <span>{isS2s ? '← Global Server' : 'Server to Server →'}</span>
+          </Link>
+        </div>
+
         <div className="z-10 w-full max-w-4xl flex flex-col items-center space-y-8 animate-in fade-in zoom-in duration-500">
           <div className="text-center space-y-2">
-            <h1 className="text-3xl font-light text-emerald-400">Login Global Server successful!</h1>
+            <h1 className="text-3xl font-light text-emerald-400">
+              {isS2s ? 'Server to Server' : 'Login Global Server successful!'}
+            </h1>
             <p className="text-slate-400 text-lg">System connected to external banking networks.</p>
           </div>
 
@@ -86,7 +102,7 @@ export default function LoginPortal({
               <button
                 key={bank.id}
                 onClick={() => {
-                  localStorage.setItem('selectedBank', bank.name);
+                  localStorage.setItem('selectedBank', isS2s ? `${bank.name} (S2S)` : bank.name);
                   router.push('/dashboard');
                 }}
                 className="w-full glass p-6 rounded-2xl flex flex-col items-center justify-center space-y-3 hover:-translate-y-1 hover:shadow-xl hover:bg-slate-800/60 transition-all duration-300 border border-slate-700/50 hover:border-slate-600 group cursor-pointer"
@@ -94,14 +110,16 @@ export default function LoginPortal({
                 <div className="h-14 w-32 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Image src={getBankLogo(bank.name)} alt={bank.name} width={128} height={56} unoptimized className="object-contain w-full h-full drop-shadow-md" />
                 </div>
-                <span className="font-medium text-slate-200">{bank.name}</span>
+                <span className="font-medium text-slate-200">
+                  {isS2s ? `${bank.name} (S2S)` : bank.name}
+                </span>
               </button>
             ))}
           </div>
 
           <button
             onClick={() => {
-              localStorage.setItem('selectedBank', 'Core Bank');
+              localStorage.setItem('selectedBank', isS2s ? 'Core Bank (S2S)' : 'Core Bank');
               router.push('/dashboard');
             }}
             className="mt-8 px-8 py-3 glass-button-emerald rounded-full font-semibold flex items-center space-x-2 group"

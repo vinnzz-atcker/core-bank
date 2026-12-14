@@ -12,7 +12,7 @@ import type { BankNotification } from '@/lib/db';
 
 const getBankLogo = (bankName: string) => {
   if (!bankName) return '/logos/logo.svg';
-  switch (bankName.toLowerCase()) {
+  switch (bankName.toLowerCase().replace(/ \(s2s\)$/, '')) {
     case 'bca': return '/logos/bca-2.png';
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
@@ -212,7 +212,7 @@ export default function BankNotifications() {
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {bankName.toLowerCase() === 'deutsche bank' ? 'Notifications' : 'Notifikasi'}
+                    {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank' ? 'Notifications' : 'Notifikasi'}
                   </div>
                   <div className="text-[11px] text-slate-400">{bankName}</div>
                 </div>
@@ -222,7 +222,7 @@ export default function BankNotifications() {
                   onClick={handleClear}
                   className="text-xs text-red-400 hover:text-red-300 cursor-pointer"
                 >
-                  {bankName.toLowerCase() === 'deutsche bank' ? 'Clear All' : 'Hapus Semua'}
+                  {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank' ? 'Clear All' : 'Hapus Semua'}
                 </button>
               )}
             </div>
@@ -230,7 +230,7 @@ export default function BankNotifications() {
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/70">
               {notifications.length === 0 ? (
                 <div className="py-8 text-center text-slate-500 text-xs">
-                  {bankName.toLowerCase() === 'deutsche bank'
+                  {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank'
                     ? `No notifications for ${bankName} yet.`
                     : `Belum ada notifikasi untuk ${bankName}.`}
                 </div>

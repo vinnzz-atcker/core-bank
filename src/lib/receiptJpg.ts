@@ -15,7 +15,7 @@ export interface ReceiptJpgData {
 
 const getBankLogoPath = (bankName: string): string => {
   if (!bankName) return '/logos/logo.svg';
-  switch (bankName.toLowerCase()) {
+  switch (bankName.toLowerCase().replace(/ \(s2s\)$/, '')) {
     case 'bca':
       return '/logos/bca-2.png';
     case 'bni':

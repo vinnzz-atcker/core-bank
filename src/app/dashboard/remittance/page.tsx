@@ -8,7 +8,7 @@ import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
   if (!bankName) return '/logos/logo.svg';
-  switch (bankName.toLowerCase()) {
+  switch (bankName.toLowerCase().replace(/ \(s2s\)$/, '')) {
     case 'bca': return '/logos/bca-2.png';
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
@@ -256,6 +256,14 @@ export default function RemittancePage() {
                   <option value="OCBC">OCBC</option>
                   <option value="Deutsche Bank">Deutsche Bank</option>
                   <option value="Core Bank">Core Bank</option>
+                  <option value="BCA (S2S)">BCA (S2S)</option>
+                  <option value="Bank Mandiri (S2S)">Bank Mandiri (S2S)</option>
+                  <option value="BRI (S2S)">BRI (S2S)</option>
+                  <option value="BNI (S2S)">BNI (S2S)</option>
+                  <option value="BSI (S2S)">BSI (S2S)</option>
+                  <option value="OCBC (S2S)">OCBC (S2S)</option>
+                  <option value="Deutsche Bank (S2S)">Deutsche Bank (S2S)</option>
+                  <option value="Core Bank (S2S)">Core Bank (S2S)</option>
                 </select>
               </div>
               

@@ -29,7 +29,7 @@ export default function WibClock() {
   useEffect(() => {
     let offsetMs = 0;
     let active = true;
-    const isEnglish = (localStorage.getItem('selectedBank') || '').toLowerCase() === 'deutsche bank';
+    const isEnglish = (localStorage.getItem('selectedBank') || '').toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank';
 
     const syncApi = async () => {
       const before = Date.now();

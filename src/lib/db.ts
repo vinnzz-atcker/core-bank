@@ -464,16 +464,19 @@ export interface AtomicTransferInput {
 export const normalizeBankName = (raw?: string): string => {
   const val = (raw || '').trim();
   if (!val) return '';
-  const lower = val.toLowerCase();
-  if (lower === 'bri' || lower === 'bank bri' || lower === 'brimo' || lower === 'bank rakyat indonesia') return 'BRI';
-  if (lower === 'bca' || lower === 'bank bca') return 'BCA';
-  if (lower === 'mandiri' || lower === 'bank mandiri' || lower === 'livin') return 'Bank Mandiri';
-  if (lower === 'bni' || lower === 'bank bni' || lower === 'wondr') return 'BNI';
-  if (lower === 'bsi' || lower === 'bank bsi' || lower === 'bank syariah indonesia') return 'BSI';
-  if (lower === 'ocbc' || lower === 'bank ocbc' || lower === 'ocbc nisp') return 'OCBC';
-  if (lower === 'deutsche' || lower === 'deutsche bank') return 'Deutsche Bank';
-  if (lower === 'core' || lower === 'core bank' || lower === 'corebank') return 'Core Bank';
-  return val;
+  const hasS2s = /\s*\(s2s\)$/i.test(val);
+  const base = val.replace(/\s*\(s2s\)$/i, '').trim();
+  const lower = base.toLowerCase();
+  let normalized = base;
+  if (lower === 'bri' || lower === 'bank bri' || lower === 'brimo' || lower === 'bank rakyat indonesia') normalized = 'BRI';
+  else if (lower === 'bca' || lower === 'bank bca') normalized = 'BCA';
+  else if (lower === 'mandiri' || lower === 'bank mandiri' || lower === 'livin') normalized = 'Bank Mandiri';
+  else if (lower === 'bni' || lower === 'bank bni' || lower === 'wondr') normalized = 'BNI';
+  else if (lower === 'bsi' || lower === 'bank bsi' || lower === 'bank syariah indonesia') normalized = 'BSI';
+  else if (lower === 'ocbc' || lower === 'bank ocbc' || lower === 'ocbc nisp') normalized = 'OCBC';
+  else if (lower === 'deutsche' || lower === 'deutsche bank') normalized = 'Deutsche Bank';
+  else if (lower === 'core' || lower === 'core bank' || lower === 'corebank') normalized = 'Core Bank';
+  return hasS2s ? `${normalized} (S2S)` : normalized;
 };
 
 const normalizeAccNo = (acc?: string): string => (acc || '').replace(/[\s-]/g, '').trim();
@@ -517,7 +520,8 @@ export const processTransferDb = async (
 
   // Credit destination internal bank if account number matches (ignores spaces/dashes, works for transfer & remittance)
   if (destinationBank && destinationBank !== sourceBank) {
-    const isKnownBank = db.banks.some((b) => b.name === destinationBank);
+    const baseDestBank = destinationBank.replace(/\s*\(S2S\)$/i, '');
+    const isKnownBank = db.banks.some((b) => b.name === baseDestBank);
     if (isKnownBank) {
       const targetSaved = user.bank_profiles[destinationBank];
       const targetAccount = targetSaved?.account_number ?? user.account_number;
