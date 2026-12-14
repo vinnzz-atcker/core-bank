@@ -461,63 +461,85 @@ export interface AtomicTransferInput {
   date: string;
 }
 
+export const normalizeBankName = (raw?: string): string => {
+  const val = (raw || '').trim();
+  if (!val) return '';
+  const lower = val.toLowerCase();
+  if (lower === 'bri' || lower === 'bank bri' || lower === 'brimo' || lower === 'bank rakyat indonesia') return 'BRI';
+  if (lower === 'bca' || lower === 'bank bca') return 'BCA';
+  if (lower === 'mandiri' || lower === 'bank mandiri' || lower === 'livin') return 'Bank Mandiri';
+  if (lower === 'bni' || lower === 'bank bni' || lower === 'wondr') return 'BNI';
+  if (lower === 'bsi' || lower === 'bank bsi' || lower === 'bank syariah indonesia') return 'BSI';
+  if (lower === 'ocbc' || lower === 'bank ocbc' || lower === 'ocbc nisp') return 'OCBC';
+  if (lower === 'deutsche' || lower === 'deutsche bank') return 'Deutsche Bank';
+  if (lower === 'core' || lower === 'core bank' || lower === 'corebank') return 'Core Bank';
+  return val;
+};
+
+const normalizeAccNo = (acc?: string): string => (acc || '').replace(/[\s-]/g, '').trim();
+
 export const processTransferDb = async (
   input: AtomicTransferInput
-): Promise<{ success: boolean; error?: string; newBalance?: number }> => {
+): Promise<{ success: boolean; error?: string; newBalance?: number; creditedInternalBank?: boolean }> => {
   const db = await getDb();
   const userIndex = findUserIndex(db, input.accountNumber);
   if (userIndex === -1) return { success: false, error: 'User not found' };
 
+  const sourceBank = normalizeBankName(input.sourceBank) || 'BCA';
+  const destinationBank = normalizeBankName(input.destinationBank);
+
   const user = db.users[userIndex];
   if (!user.bank_profiles) user.bank_profiles = {};
 
-  const sourceCurrentBal = resolveBankBalance(user, input.sourceBank);
+  const sourceCurrentBal = resolveBankBalance(user, sourceBank);
   const totalDelta = Math.round(input.totalAmount);
   if (sourceCurrentBal < totalDelta) {
-    return { success: false, error: `Insufficient funds in ${input.sourceBank}` };
+    return { success: false, error: `Insufficient funds in ${sourceBank}` };
   }
 
-  const sourceProfile = user.bank_profiles[input.sourceBank] ?? {
+  const sourceProfile = user.bank_profiles[sourceBank] ?? {
     name: user.name,
     account_number: user.account_number,
   };
   const nextSourceBal = Math.round(sourceCurrentBal - totalDelta);
-  user.bank_profiles[input.sourceBank] = {
+  user.bank_profiles[sourceBank] = {
     ...sourceProfile,
     balance: nextSourceBal,
   };
-  if (input.sourceBank === 'BCA') {
+  if (sourceBank === 'BCA') {
     user.balance = nextSourceBal;
   }
 
   const effectiveSenderName = input.senderName?.trim() || sourceProfile.name;
   const effectiveSenderAccount = input.senderAccount?.trim() || sourceProfile.account_number;
   const pendingNotifications: Omit<BankNotification, 'id' | 'read' | 'createdAt'>[] = [];
+  let creditedInternalBank = false;
 
-  // Credit destination internal bank if account number matches (works for both transfer and remittance)
-  if (input.destinationBank && input.destinationBank !== input.sourceBank) {
-    const isKnownBank = db.banks.some((b) => b.name === input.destinationBank);
+  // Credit destination internal bank if account number matches (ignores spaces/dashes, works for transfer & remittance)
+  if (destinationBank && destinationBank !== sourceBank) {
+    const isKnownBank = db.banks.some((b) => b.name === destinationBank);
     if (isKnownBank) {
-      const targetSaved = user.bank_profiles[input.destinationBank];
+      const targetSaved = user.bank_profiles[destinationBank];
       const targetAccount = targetSaved?.account_number ?? user.account_number;
-      if (targetAccount.trim() === input.destination.trim()) {
-        const destCurrentBal = resolveBankBalance(user, input.destinationBank);
+      if (normalizeAccNo(targetAccount) !== '' && normalizeAccNo(targetAccount) === normalizeAccNo(input.destination)) {
+        const destCurrentBal = resolveBankBalance(user, destinationBank);
         const creditDelta = Math.round(input.baseAmount);
         const nextDestBal = Math.round(destCurrentBal + creditDelta);
-        user.bank_profiles[input.destinationBank] = {
+        user.bank_profiles[destinationBank] = {
           name: targetSaved?.name ?? user.name,
           account_number: targetAccount,
           balance: nextDestBal,
         };
-        if (input.destinationBank === 'BCA') {
+        if (destinationBank === 'BCA') {
           user.balance = nextDestBal;
         }
+        creditedInternalBank = true;
         pendingNotifications.push({
-          bankName: input.destinationBank,
-          iconBank: input.sourceBank,
+          bankName: destinationBank,
+          iconBank: sourceBank,
           type: 'in',
           title: 'Transfer Masuk',
-          message: `Dana berhasil masuk dari ${input.sourceBank} (${effectiveSenderName}) • ${input.refNo}`,
+          message: `Dana berhasil masuk dari ${sourceBank} (${effectiveSenderName}) • ${input.refNo}`,
           amount: creditDelta,
           date: input.date,
         });
@@ -526,14 +548,14 @@ export const processTransferDb = async (
   }
 
   pendingNotifications.push({
-    bankName: input.sourceBank,
-    iconBank: input.destinationBank || input.sourceBank,
+    bankName: sourceBank,
+    iconBank: destinationBank || sourceBank,
     type: 'out',
     title: 'Uang Keluar',
     message:
       input.type === 'remittance'
-        ? `Remittance ke ${input.country || input.destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`
-        : `Transfer ke ${input.destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`,
+        ? `Remittance ke ${input.country || destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`
+        : `Transfer ke ${destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`,
     amount: totalDelta,
     date: input.date,
   });
@@ -542,10 +564,10 @@ export const processTransferDb = async (
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     refNo: input.refNo,
     type: input.type,
-    sourceBank: input.sourceBank,
+    sourceBank,
     senderName: effectiveSenderName,
     senderAccount: effectiveSenderAccount,
-    destinationBank: input.country ? `${input.country} (Remittance)` : input.destinationBank,
+    destinationBank: input.country ? `${input.country} (Remittance)` : destinationBank,
     destination: input.destination,
     destinationName: input.destinationName,
     country: input.country,
@@ -561,7 +583,7 @@ export const processTransferDb = async (
     addTransactionDb(txRecord),
     ...pendingNotifications.map((n) => addNotificationDb(n)),
   ]);
-  return { success: true, newBalance: nextSourceBal };
+  return { success: true, newBalance: nextSourceBal, creditedInternalBank };
 };
 
 export const processDepositDb = async (
