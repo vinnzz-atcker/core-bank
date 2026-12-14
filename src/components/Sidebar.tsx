@@ -57,7 +57,9 @@ export default function Sidebar({ user: _user }: { user?: { name: string, accoun
                 className="object-contain object-left w-full h-full drop-shadow-md"
               />
             </div>
-            <div className="text-lg font-bold tracking-tight text-white truncate w-full">{bankName}</div>
+            <div className="text-lg font-bold tracking-tight text-white truncate w-full">
+              {bankName.replace(/ \(S2S\)$/i, '')}
+            </div>
           </>
         )}
       </div>

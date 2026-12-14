@@ -110,9 +110,7 @@ export default function LoginPortal({
                 <div className="h-14 w-32 flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Image src={getBankLogo(bank.name)} alt={bank.name} width={128} height={56} unoptimized className="object-contain w-full h-full drop-shadow-md" />
                 </div>
-                <span className="font-medium text-slate-200">
-                  {isS2s ? `${bank.name} (S2S)` : bank.name}
-                </span>
+                <span className="font-medium text-slate-200">{bank.name}</span>
               </button>
             ))}
           </div>
