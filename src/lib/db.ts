@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { unstable_noStore as noStore } from 'next/cache';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
 
 const dbPath = path.join(process.cwd(), 'data', 'db.json');
 
@@ -362,6 +363,27 @@ export const clearTransactionsByBankDb = async (bankName?: string): Promise<void
   await saveDb(db);
 };
 
+const localizeNotificationForBank = (notif: BankNotification, bankName: string): BankNotification => {
+  if (!isDeutscheBank(bankName)) return notif;
+
+  let title = notif.title;
+  if (title === 'Transfer Masuk') title = 'Incoming Transfer';
+  else if (title === 'Uang Masuk') title = 'Incoming Funds';
+  else if (title === 'Uang Keluar') {
+    title = notif.message.startsWith('Remittance') ? 'Outgoing Remittance' : 'Outgoing Transfer';
+  }
+
+  const message = notif.message
+    .replace(/^Dana berhasil masuk dari /, 'Funds received from ')
+    .replace(/^Dana masuk dari /, 'Funds received from ')
+    .replace(/^Dana berhasil masuk ke rekening /, 'Funds successfully deposited to ')
+    .replace(/^Transfer ke /, 'Transfer to ')
+    .replace(/^Remittance ke /, 'Remittance to ');
+
+  if (title === notif.title && message === notif.message) return notif;
+  return { ...notif, title, message };
+};
+
 export const getNotificationsDb = async (bankName: string): Promise<BankNotification[]> => {
   noStore();
   const sql = getSql();
@@ -372,11 +394,11 @@ export const getNotificationsDb = async (bankName: string): Promise<BankNotifica
       WHERE bank_name = ${bankName}
       ORDER BY created_at DESC
     `) as { record: BankNotification }[];
-    return rows.map((r) => r.record);
+    return rows.map((r) => localizeNotificationForBank(r.record, bankName));
   }
   const db = await getDb();
   const list = db.notifications ?? [];
-  return list.filter((n) => n.bankName === bankName);
+  return list.filter((n) => n.bankName === bankName).map((n) => localizeNotificationForBank(n, bankName));
 };
 
 export const addNotificationDb = async (
@@ -546,12 +568,15 @@ export const processTransferDb = async (
             user.balance = nextDestBal;
           }
           creditedInternalBank = true;
+          const isEnglishDest = isDeutscheBank(candidateBank);
           pendingNotifications.push({
             bankName: candidateBank,
             iconBank: sourceBank,
             type: 'in',
-            title: 'Transfer Masuk',
-            message: `Dana berhasil masuk dari ${sourceBank.replace(/ \(S2S\)$/i, '')} (${effectiveSenderName}) • ${input.refNo}`,
+            title: isEnglishDest ? 'Incoming Transfer' : 'Transfer Masuk',
+            message: isEnglishDest
+              ? `Funds received from ${sourceBank.replace(/ \(S2S\)$/i, '')} (${effectiveSenderName}) • ${input.refNo}`
+              : `Dana berhasil masuk dari ${sourceBank.replace(/ \(S2S\)$/i, '')} (${effectiveSenderName}) • ${input.refNo}`,
             amount: creditDelta,
             date: input.date,
           });
@@ -561,13 +586,21 @@ export const processTransferDb = async (
     }
   }
 
+  const isEnglishSource = isDeutscheBank(sourceBank);
   pendingNotifications.push({
     bankName: sourceBank,
     iconBank: destinationBank || sourceBank,
     type: 'out',
-    title: 'Uang Keluar',
-    message:
-      input.type === 'remittance'
+    title: isEnglishSource
+      ? input.type === 'remittance'
+        ? 'Outgoing Remittance'
+        : 'Outgoing Transfer'
+      : 'Uang Keluar',
+    message: isEnglishSource
+      ? input.type === 'remittance'
+        ? `Remittance to ${input.country || destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`
+        : `Transfer to ${destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`
+      : input.type === 'remittance'
         ? `Remittance ke ${input.country || destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`
         : `Transfer ke ${destinationBank || 'Bank'} (${input.destinationName || input.destination}) • ${input.refNo}`,
     amount: totalDelta,
@@ -629,14 +662,17 @@ export const processDepositDb = async (
   }
 
   await saveDb(db);
+  const isEnglishDeposit = isDeutscheBank(bankName);
   await addNotificationDb({
     bankName,
     iconBank: bankName,
     type: 'in',
-    title: 'Uang Masuk',
-    message: `Dana berhasil masuk ke rekening ${bankName}${currencyNote}`,
+    title: isEnglishDeposit ? 'Incoming Funds' : 'Uang Masuk',
+    message: isEnglishDeposit
+      ? `Funds successfully deposited to ${bankName} account${currencyNote}`
+      : `Dana berhasil masuk ke rekening ${bankName}${currencyNote}`,
     amount: delta,
-    date: new Date().toLocaleString('id-ID'),
+    date: isEnglishDeposit ? formatGermanDateTime(Date.now()) : new Date().toLocaleString('id-ID'),
   });
   return { success: true, newBalance: nextBal };
 };

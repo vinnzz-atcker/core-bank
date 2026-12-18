@@ -1,3 +1,5 @@
+import { isDeutscheBank } from '@/lib/bankLocale';
+
 export interface ReceiptJpgData {
   title: string; // e.g. 'TRANSFER SUCCESSFUL' or 'REMITTANCE SUCCESSFUL'
   refNo: string;
@@ -48,6 +50,8 @@ const loadImage = (src: string): Promise<HTMLImageElement | null> =>
 
 export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   const hasFee = Boolean(data.adminFee && data.adminFee > 0);
+  const isDeutsche = isDeutscheBank(data.sourceBank);
+  const numberLocale = isDeutsche ? 'en-US' : 'id-ID';
   const width = 1160;
   const height = hasFee ? 1220 : 1140;
 
@@ -83,7 +87,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   // 2. Emerald checkmark circle + Title ("TRANSFER SUCCESSFUL")
   const titleY = 236;
   ctx.font = '600 38px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  const titleText = data.title || 'TRANSFER SUCCESSFUL';
+  const titleText = data.title || (isDeutsche ? 'TRANSACTION SUCCESSFUL' : 'TRANSFER SUCCESSFUL');
   const textWidth = ctx.measureText(titleText).width;
   const iconSize = 54;
   const gap = 22;
@@ -192,7 +196,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.textAlign = 'right';
   ctx.font = '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`IDR ${data.amount.toLocaleString('id-ID')}`, rightX, curY);
+  ctx.fillText(`IDR ${data.amount.toLocaleString(numberLocale)}`, rightX, curY);
 
   if (hasFee) {
     curY += 62;
@@ -204,7 +208,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
     ctx.textAlign = 'right';
     ctx.font = '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`IDR ${(data.adminFee ?? 0).toLocaleString('id-ID')}`, rightX, curY);
+    ctx.fillText(`IDR ${(data.adminFee ?? 0).toLocaleString(numberLocale)}`, rightX, curY);
   }
 
   // Divider before Total
@@ -226,7 +230,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.textAlign = 'right';
   ctx.font = '600 34px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`IDR ${data.total.toLocaleString('id-ID')}`, rightX, totalY);
+  ctx.fillText(`IDR ${data.total.toLocaleString(numberLocale)}`, rightX, totalY);
 
   // Trigger JPG download
   const dataUrl = canvas.toDataURL('image/jpeg', 0.95);

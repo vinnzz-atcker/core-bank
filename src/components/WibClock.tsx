@@ -4,22 +4,25 @@ import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { getWibTime } from '@/app/actions';
 
-const formatWib = (epochMs: number, isEnglish: boolean) => {
+const formatClock = (epochMs: number, isGermany: boolean) => {
+  const timeZone = isGermany ? 'Europe/Berlin' : 'Asia/Jakarta';
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Jakarta',
+    timeZone,
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
+    timeZoneName: 'short',
     hour12: false,
   }).formatToParts(new Date(epochMs));
 
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
-  const dateLabel = isEnglish ? 'Date' : 'Tanggal';
-  const timeLabel = isEnglish ? 'Time' : 'Jam';
-  return `${dateLabel} : ${get('day')}/${get('month')}/${get('year')}, ${timeLabel}: ${get('hour')}:${get('minute')}:${get('second')} WIB`;
+  const dateLabel = isGermany ? 'Date' : 'Tanggal';
+  const timeLabel = isGermany ? 'Time' : 'Jam';
+  const tzLabel = isGermany ? (parts.find((p) => p.type === 'timeZoneName')?.value || 'CET') : 'WIB';
+  return `${dateLabel} : ${get('day')}/${get('month')}/${get('year')}, ${timeLabel}: ${get('hour')}:${get('minute')}:${get('second')} ${tzLabel}`;
 };
 
 export default function WibClock() {
@@ -29,7 +32,7 @@ export default function WibClock() {
   useEffect(() => {
     let offsetMs = 0;
     let active = true;
-    const isEnglish = (localStorage.getItem('selectedBank') || '').toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank';
+    const isGermany = (localStorage.getItem('selectedBank') || '').toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank';
 
     const syncApi = async () => {
       const before = Date.now();
@@ -38,14 +41,14 @@ export default function WibClock() {
       if (!active) return;
       const rttHalf = Math.round((after - before) / 2);
       offsetMs = res.epochMs + rttHalf - after;
-      setDisplay(formatWib(Date.now() + offsetMs, isEnglish));
+      setDisplay(formatClock(Date.now() + offsetMs, isGermany));
     };
 
-    setDisplay(formatWib(Date.now(), isEnglish));
+    setDisplay(formatClock(Date.now(), isGermany));
     syncApi();
 
     const tickInterval = setInterval(() => {
-      setDisplay(formatWib(Date.now() + offsetMs, isEnglish));
+      setDisplay(formatClock(Date.now() + offsetMs, isGermany));
     }, 1000);
 
     const resyncInterval = setInterval(syncApi, 5 * 60 * 1000);

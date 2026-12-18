@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { processTransferDb, getBankProfileDb, normalizeBankName } from '@/lib/db';
 import { fetchLiveExchangeRates, toIdr, type CurrencyCode } from '@/lib/currency';
+import { formatTransactionDate } from '@/lib/bankLocale';
 import {
   checkMobileAuth,
   mobileJson,
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
     const refNo =
       String(body?.refNo || '').trim() ||
       `${type === 'remittance' ? 'REM' : 'TRF'}-${Math.random().toString().slice(2, 10)}`;
-    const date = String(body?.date || '').trim() || new Date().toLocaleString('id-ID');
+    const date = String(body?.date || '').trim() || formatTransactionDate(Date.now(), sourceBank);
 
     const res = await processTransferDb({
       accountNumber: userAccount,

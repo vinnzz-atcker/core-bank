@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { depositFunds, getLiveExchangeRates } from '@/app/actions';
 import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, type CurrencyCode } from '@/lib/currency';
+import { isDeutscheBank } from '@/lib/bankLocale';
 import Image from 'next/image';
 
 export default function DepositPage() {
@@ -140,7 +141,7 @@ export default function DepositPage() {
               </div>
               {currency !== 'IDR' && rawNumeric > 0 && (
                 <div className="text-xs text-emerald-400 font-mono pl-1">
-                  Konversi ke Rupiah: Rp {previewIdr.toLocaleString('id-ID')} (1 {currency} = Rp {rates[currency].toLocaleString('id-ID')})
+                  {isDeutscheBank(bankName) ? 'Conversion to Rupiah' : 'Konversi ke Rupiah'}: Rp {previewIdr.toLocaleString('id-ID')} (1 {currency} = Rp {rates[currency].toLocaleString('id-ID')})
                 </div>
               )}
             </div>

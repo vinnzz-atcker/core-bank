@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { getTransactions, deleteTransaction, clearBankTransactions } from '@/app/actions';
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import type { TransactionRecord } from '@/lib/db';
+import { isDeutscheBank, resolveTransactionDisplayDate } from '@/lib/bankLocale';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -71,7 +72,11 @@ export default function HistoryPage() {
 
   const handleClearBank = async () => {
     if (transactions.length === 0 || !activeBank) return;
-    if (!confirm(`Hapus semua history transfer untuk ${activeBank}?`)) return;
+    const isDeutsche = isDeutscheBank(activeBank);
+    const confirmMessage = isDeutsche
+      ? `Delete all transfer history for ${activeBank}?`
+      : `Hapus semua history transfer untuk ${activeBank}?`;
+    if (!confirm(confirmMessage)) return;
     setClearing(true);
     const res = await clearBankTransactions(activeBank);
     if (res.success) {
@@ -82,6 +87,11 @@ export default function HistoryPage() {
   };
 
   const totalAmount = transactions.reduce((sum, t) => sum + t.total, 0);
+  const isDeutscheActive = isDeutscheBank(activeBank);
+  const activeNumberLocale = isDeutscheActive ? 'en-US' : 'id-ID';
+  const selectedIsDeutsche = selectedTx ? isDeutscheBank(selectedTx.sourceBank) : false;
+  const selectedUseEnglish = selectedIsDeutsche || selectedTx?.type === 'remittance';
+  const selectedNumberLocale = selectedIsDeutsche ? 'en-US' : 'id-ID';
 
   return (
     <div className="flex-1 flex flex-col pt-14 md:pt-16 pb-12 max-w-4xl mx-auto w-full">
@@ -92,7 +102,10 @@ export default function HistoryPage() {
           </div>
           <div>
             <h1 className="text-3xl font-light text-white mb-0.5">Transfer History</h1>
-            <p className="text-slate-400 text-sm">Riwayat proses transfer dan remittance untuk <span className="text-white font-medium">{activeBank.replace(/ \(S2S\)$/i, '')}</span>.</p>
+            <p className="text-slate-400 text-sm">
+              {isDeutscheActive ? 'Transfer and remittance history for ' : 'Riwayat proses transfer dan remittance untuk '}
+              <span className="text-white font-medium">{activeBank.replace(/ \(S2S\)$/i, '')}</span>.
+            </p>
           </div>
         </div>
         {transactions.length > 0 && (
@@ -102,7 +115,13 @@ export default function HistoryPage() {
             className="px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 text-sm font-medium flex items-center space-x-2 transition-all w-fit cursor-pointer disabled:opacity-50"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-            <span>{clearing ? 'Menghapus...' : `Hapus History ${activeBank.replace(/ \(S2S\)$/i, '')}`}</span>
+            <span>
+              {clearing
+                ? (isDeutscheActive ? 'Clearing...' : 'Menghapus...')
+                : isDeutscheActive
+                  ? `Clear ${activeBank.replace(/ \(S2S\)$/i, '')} History`
+                  : `Hapus History ${activeBank.replace(/ \(S2S\)$/i, '')}`}
+            </span>
           </button>
         )}
       </div>
@@ -110,13 +129,17 @@ export default function HistoryPage() {
       {/* Summary Bar */}
       <div className="grid grid-cols-2 gap-4 mb-6">
         <div className="glass-card rounded-2xl p-4">
-          <div className="text-xs text-slate-400 uppercase tracking-wider">Total Transaksi</div>
+          <div className="text-xs text-slate-400 uppercase tracking-wider">
+            {isDeutscheActive ? 'Total Transactions' : 'Total Transaksi'}
+          </div>
           <div className="text-xl md:text-2xl font-semibold text-white mt-1">{transactions.length}</div>
         </div>
         <div className="glass-card rounded-2xl p-4">
-          <div className="text-xs text-slate-400 uppercase tracking-wider">Total Nominal</div>
+          <div className="text-xs text-slate-400 uppercase tracking-wider">
+            {isDeutscheActive ? 'Total Amount' : 'Total Nominal'}
+          </div>
           <div className="text-xl md:text-2xl font-semibold text-emerald-400 mt-1">
-            Rp {totalAmount.toLocaleString('id-ID')}
+            Rp {totalAmount.toLocaleString(activeNumberLocale)}
           </div>
         </div>
       </div>
@@ -124,17 +147,26 @@ export default function HistoryPage() {
       {/* Transactions List */}
       <div className="glass-card rounded-3xl p-4 md:p-6">
         {loading ? (
-          <div className="py-12 text-center text-slate-400">Memuat riwayat transaksi...</div>
+          <div className="py-12 text-center text-slate-400">
+            {isDeutscheActive ? 'Loading transaction history...' : 'Memuat riwayat transaksi...'}
+          </div>
         ) : transactions.length === 0 ? (
           <div className="py-12 text-center space-y-2">
-            <div className="text-slate-400 font-medium">Belum ada riwayat transfer</div>
+            <div className="text-slate-400 font-medium">
+              {isDeutscheActive ? 'No transfer history yet' : 'Belum ada riwayat transfer'}
+            </div>
             <div className="text-slate-500 text-sm">
-              Tidak ada riwayat transfer untuk bank {activeBank.replace(/ \(S2S\)$/i, '')}.
+              {isDeutscheActive
+                ? `No transfer history for ${activeBank.replace(/ \(S2S\)$/i, '')}.`
+                : `Tidak ada riwayat transfer untuk bank ${activeBank.replace(/ \(S2S\)$/i, '')}.`}
             </div>
           </div>
         ) : (
           <div className="space-y-3">
-            {transactions.map((tx) => (
+            {transactions.map((tx) => {
+              const txIsDeutsche = isDeutscheBank(tx.sourceBank);
+              const txNumberLocale = txIsDeutsche ? 'en-US' : 'id-ID';
+              return (
               <div
                 key={tx.id}
                 className="bg-slate-900/70 hover:bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-all overflow-hidden"
@@ -155,10 +187,10 @@ export default function HistoryPage() {
                       </span>
                     </div>
                     <div className="text-xs text-slate-400 mt-1 truncate">
-                      Penerima: <span className="text-slate-200">{tx.destinationName || '-'}</span> • Pengirim: <span className="text-slate-200">{tx.senderName}</span> ({tx.senderAccount})
+                      {txIsDeutsche ? 'Recipient:' : 'Penerima:'} <span className="text-slate-200">{tx.destinationName || '-'}</span> • {txIsDeutsche ? 'Sender:' : 'Pengirim:'} <span className="text-slate-200">{tx.senderName}</span> ({tx.senderAccount})
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1 font-mono">
-                      {tx.refNo} • {tx.date}
+                      {tx.refNo} • {resolveTransactionDisplayDate(tx)}
                     </div>
                   </div>
                 </div>
@@ -166,11 +198,11 @@ export default function HistoryPage() {
                 <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-800/60">
                   <div className="text-left lg:text-right">
                     <div className="text-sm md:text-base font-semibold text-red-400 font-mono whitespace-nowrap">
-                      - Rp {tx.total.toLocaleString('id-ID')}
+                      - Rp {tx.total.toLocaleString(txNumberLocale)}
                     </div>
                     {tx.adminFee > 0 && (
                       <div className="text-[11px] text-slate-500">
-                        Termasuk biaya admin Rp {tx.adminFee.toLocaleString('id-ID')}
+                        {txIsDeutsche ? 'Includes admin fee Rp' : 'Termasuk biaya admin Rp'} {tx.adminFee.toLocaleString(txNumberLocale)}
                       </div>
                     )}
                   </div>
@@ -178,9 +210,13 @@ export default function HistoryPage() {
                     <button
                       onClick={() =>
                         downloadReceiptJpg({
-                          title: tx.type === 'remittance' ? 'REMITTANCE SUCCESSFUL' : 'TRANSFER SUCCESSFUL',
+                          title: txIsDeutsche
+                            ? 'TRANSACTION SUCCESSFUL'
+                            : tx.type === 'remittance'
+                              ? 'REMITTANCE SUCCESSFUL'
+                              : 'TRANSFER SUCCESSFUL',
                           refNo: tx.refNo,
-                          date: tx.date,
+                          date: resolveTransactionDisplayDate(tx),
                           sourceBank: tx.sourceBank,
                           senderName: tx.senderName,
                           senderAccount: tx.senderAccount,
@@ -207,7 +243,7 @@ export default function HistoryPage() {
                     <button
                       onClick={() => handleDeleteOne(tx.id)}
                       disabled={deletingId === tx.id}
-                      title="Hapus transaksi ini"
+                      title={txIsDeutsche ? 'Delete this transaction' : 'Hapus transaksi ini'}
                       className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 transition-all cursor-pointer disabled:opacity-50"
                     >
                       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
@@ -215,7 +251,8 @@ export default function HistoryPage() {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -228,7 +265,9 @@ export default function HistoryPage() {
               <div className="flex items-center space-x-3">
                 <Image src={getBankLogo(selectedTx.sourceBank)} alt={selectedTx.sourceBank} width={48} height={32} unoptimized className="object-contain h-8 w-auto" />
                 <div>
-                  <div className="text-xs text-emerald-400 uppercase tracking-widest font-semibold">{selectedTx.type} Receipt</div>
+                  <div className="text-xs text-emerald-400 uppercase tracking-widest font-semibold">
+                    {selectedIsDeutsche ? 'Transaction Successful' : `${selectedTx.type} Receipt`}
+                  </div>
                   <div className="text-xs text-slate-400 font-mono">{selectedTx.refNo}</div>
                 </div>
               </div>
@@ -236,18 +275,18 @@ export default function HistoryPage() {
             </div>
 
             <div className="space-y-3 text-sm border-t border-b border-slate-800 py-4">
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Date' : 'Tanggal'}</span><span className="text-white text-right">{selectedTx.date}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Sender Bank' : 'Bank Pengirim'}</span><span className="text-white font-medium text-right">{selectedTx.sourceBank}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Sender Name' : 'Nama Pengirim'}</span><span className="text-white text-right">{selectedTx.senderName}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Sender Account' : 'Rekening Pengirim'}</span><span className="text-white font-mono text-right">{selectedTx.senderAccount}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Beneficiary Bank' : 'Bank Tujuan'}</span><span className="text-blue-400 font-medium text-right">{selectedTx.destinationBank}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Beneficiary Account' : 'Rekening Tujuan'}</span><span className="text-white font-mono text-right">{selectedTx.destination}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Beneficiary Name' : 'Nama Penerima'}</span><span className="text-white text-right">{selectedTx.destinationName || '-'}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">Rp {selectedTx.amount.toLocaleString('id-ID')}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedTx.type === 'remittance' ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">Rp {selectedTx.adminFee.toLocaleString('id-ID')}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Date' : 'Tanggal'}</span><span className="text-white text-right">{resolveTransactionDisplayDate(selectedTx)}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Sender Bank' : 'Bank Pengirim'}</span><span className="text-white font-medium text-right">{selectedTx.sourceBank}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Sender Name' : 'Nama Pengirim'}</span><span className="text-white text-right">{selectedTx.senderName}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Sender Account' : 'Rekening Pengirim'}</span><span className="text-white font-mono text-right">{selectedTx.senderAccount}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Bank' : 'Bank Tujuan'}</span><span className="text-blue-400 font-medium text-right">{selectedTx.destinationBank}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Account' : 'Rekening Tujuan'}</span><span className="text-white font-mono text-right">{selectedTx.destination}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Name' : 'Nama Penerima'}</span><span className="text-white text-right">{selectedTx.destinationName || '-'}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">Rp {selectedTx.amount.toLocaleString(selectedNumberLocale)}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">Rp {selectedTx.adminFee.toLocaleString(selectedNumberLocale)}</span></div>
               <div className="flex justify-between gap-4 pt-2 border-t border-slate-800 font-semibold">
                 <span className="text-white">Total</span>
-                <span className="text-emerald-400 font-mono">Rp {selectedTx.total.toLocaleString('id-ID')}</span>
+                <span className="text-emerald-400 font-mono">Rp {selectedTx.total.toLocaleString(selectedNumberLocale)}</span>
               </div>
             </div>
 
@@ -255,9 +294,13 @@ export default function HistoryPage() {
               <button
                 onClick={() =>
                   downloadReceiptJpg({
-                    title: selectedTx.type === 'remittance' ? 'REMITTANCE SUCCESSFUL' : 'TRANSFER SUCCESSFUL',
+                    title: selectedIsDeutsche
+                      ? 'TRANSACTION SUCCESSFUL'
+                      : selectedTx.type === 'remittance'
+                        ? 'REMITTANCE SUCCESSFUL'
+                        : 'TRANSFER SUCCESSFUL',
                     refNo: selectedTx.refNo,
-                    date: selectedTx.date,
+                    date: resolveTransactionDisplayDate(selectedTx),
                     sourceBank: selectedTx.sourceBank,
                     senderName: selectedTx.senderName,
                     senderAccount: selectedTx.senderAccount,
@@ -277,13 +320,13 @@ export default function HistoryPage() {
                 onClick={() => handleDeleteOne(selectedTx.id)}
                 className="flex-1 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-sm font-medium cursor-pointer"
               >
-                {selectedTx.type === 'remittance' ? 'Delete' : 'Hapus'}
+                {selectedUseEnglish ? 'Delete' : 'Hapus'}
               </button>
               <button
                 onClick={() => setSelectedTx(null)}
                 className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium cursor-pointer"
               >
-                {selectedTx.type === 'remittance' ? 'Close' : 'Tutup'}
+                {selectedUseEnglish ? 'Close' : 'Tutup'}
               </button>
             </div>
           </div>

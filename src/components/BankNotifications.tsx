@@ -9,6 +9,7 @@ import {
   clearBankNotifications,
 } from '@/app/actions';
 import type { BankNotification } from '@/lib/db';
+import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
 
 const getBankLogo = (bankName: string) => {
   if (!bankName) return '/logos/logo.svg';
@@ -27,9 +28,17 @@ const getBankLogo = (bankName: string) => {
 
 const resolveNotifLogo = (n: BankNotification): string => {
   if (n.iconBank) return getBankLogo(n.iconBank);
-  const match = n.message.match(/^(?:Dana (?:berhasil )?masuk dari|Transfer ke)\s+(.+?)\s+\(/i);
+  const match = n.message.match(/^(?:Dana (?:berhasil )?masuk dari|Transfer ke|Funds (?:successfully )?(?:received|entered) from|Transfer to|Remittance to)\s+(.+?)\s+\(/i);
   if (match?.[1]) return getBankLogo(match[1]);
   return getBankLogo(n.bankName);
+};
+
+const resolveNotifDate = (n: BankNotification, isDeutsche: boolean): string => {
+  if (isDeutsche && n.createdAt) {
+    const parsed = new Date(n.createdAt).getTime();
+    if (Number.isFinite(parsed)) return formatGermanDateTime(parsed);
+  }
+  return n.date;
 };
 
 export default function BankNotifications() {
@@ -110,6 +119,8 @@ export default function BankNotifications() {
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const isDeutsche = isDeutscheBank(bankName);
+  const numberLocale = isDeutsche ? 'en-US' : 'id-ID';
 
   const handleToggle = async () => {
     const nextOpen = !isOpen;
@@ -170,7 +181,7 @@ export default function BankNotifications() {
                 </button>
               </div>
               <div className="text-white font-semibold font-mono text-sm mt-0.5">
-                {toast.type === 'in' ? '+' : '-'} Rp {toast.amount.toLocaleString('id-ID')}
+                {toast.type === 'in' ? '+' : '-'} Rp {toast.amount.toLocaleString(isDeutsche ? 'en-US' : 'id-ID')}
               </div>
               <p className="text-slate-400 text-xs mt-0.5 truncate">{toast.message}</p>
             </div>
@@ -182,7 +193,7 @@ export default function BankNotifications() {
       <div ref={containerRef} className="fixed top-4 right-4 md:top-8 md:right-8 z-50">
         <button
           onClick={handleToggle}
-          title={`Notifikasi ${bankName}`}
+          title={isDeutsche ? `Notifications ${bankName.replace(/ \(S2S\)$/i, '')}` : `Notifikasi ${bankName}`}
           className="relative w-10 h-10 md:w-12 md:h-12 bg-slate-800/80 hover:bg-slate-700 backdrop-blur-md text-slate-300 hover:text-white rounded-2xl flex items-center justify-center transition-all border border-slate-700 hover:border-blue-500/50 shadow-lg cursor-pointer"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -212,7 +223,7 @@ export default function BankNotifications() {
                 </div>
                 <div>
                   <div className="text-sm font-semibold text-white">
-                    {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank' ? 'Notifications' : 'Notifikasi'}
+                    {isDeutsche ? 'Notifications' : 'Notifikasi'}
                   </div>
                   <div className="text-[11px] text-slate-400">{bankName.replace(/ \(S2S\)$/i, '')}</div>
                 </div>
@@ -222,7 +233,7 @@ export default function BankNotifications() {
                   onClick={handleClear}
                   className="text-xs text-red-400 hover:text-red-300 cursor-pointer"
                 >
-                  {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank' ? 'Clear All' : 'Hapus Semua'}
+                  {isDeutsche ? 'Clear All' : 'Hapus Semua'}
                 </button>
               )}
             </div>
@@ -230,7 +241,7 @@ export default function BankNotifications() {
             <div className="max-h-80 overflow-y-auto divide-y divide-slate-800/70">
               {notifications.length === 0 ? (
                 <div className="py-8 text-center text-slate-500 text-xs">
-                  {bankName.toLowerCase().replace(/ \(s2s\)$/, '') === 'deutsche bank'
+                  {isDeutsche
                     ? `No notifications for ${bankName.replace(/ \(S2S\)$/i, '')} yet.`
                     : `Belum ada notifikasi untuk ${bankName.replace(/ \(S2S\)$/i, '')}.`}
                 </div>
@@ -267,11 +278,11 @@ export default function BankNotifications() {
                             n.type === 'in' ? 'text-emerald-300' : 'text-red-300'
                           }`}
                         >
-                          {n.type === 'in' ? '+' : '-'} Rp {n.amount.toLocaleString('id-ID')}
+                          {n.type === 'in' ? '+' : '-'} Rp {n.amount.toLocaleString(numberLocale)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 mt-0.5 leading-snug">{n.message}</p>
-                      <div className="text-[10px] text-slate-500 mt-1">{n.date}</div>
+                      <div className="text-[10px] text-slate-500 mt-1">{resolveNotifDate(n, isDeutsche)}</div>
                     </div>
                   </div>
                 ))

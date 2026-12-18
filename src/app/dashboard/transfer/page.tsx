@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { transferFunds, getBankProfile, getLiveExchangeRates } from '@/app/actions';
+import { transferFunds, getBankProfile, getLiveExchangeRates, getWibTime } from '@/app/actions';
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, type CurrencyCode } from '@/lib/currency';
+import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -58,7 +59,14 @@ export default function TransferPage() {
         const totalAmount = numericAmount + fee;
 
         const refNo = 'TRF-' + Math.random().toString().slice(2, 10);
-        const date = new Date().toLocaleString('id-ID');
+        const isDeutsche = isDeutscheBank(sourceBank);
+        let date: string;
+        if (isDeutsche) {
+            const time = await getWibTime();
+            date = formatGermanDateTime(time.epochMs);
+        } else {
+            date = new Date().toLocaleString('id-ID');
+        }
 
         const formData = new FormData();
         formData.append('type', 'transfer');
@@ -80,7 +88,7 @@ export default function TransferPage() {
             window.dispatchEvent(new Event('refresh-notifications'));
             setStatus({
                 type: 'success',
-                message: 'TRANSFER SUCCESSFUL',
+                message: isDeutsche ? 'TRANSACTION SUCCESSFUL' : 'TRANSFER SUCCESSFUL',
                 destination: destination,
                 destinationName: destinationName,
                 amount: numericAmount,
