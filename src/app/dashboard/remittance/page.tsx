@@ -31,7 +31,7 @@ export default function RemittancePage() {
   const [rates, setRates] = useState<Record<CurrencyCode, number>>(EXCHANGE_RATES);
   const [adminFeeInput, setAdminFeeInput] = useState('');
   const [sourceBank, setSourceBank] = useState('');
-  const [status, setStatus] = useState<{type: 'success' | 'error', message: string, destination?: string, destinationName?: string, destinationBank?: string, amount?: number, adminFee?: number, total?: number, newBalance?: number, sourceBank?: string, refNo?: string, date?: string, senderName?: string, senderAccount?: string} | null>(null);
+  const [status, setStatus] = useState<{type: 'success' | 'error', message: string, destination?: string, destinationName?: string, destinationBank?: string, amount?: number, adminFee?: number, total?: number, currency?: CurrencyCode, newBalance?: number, sourceBank?: string, refNo?: string, date?: string, senderName?: string, senderAccount?: string} | null>(null);
   const [loading, setLoading] = useState(false);
   const [senderName, setSenderName] = useState('');
   const [senderAccount, setSenderAccount] = useState('');
@@ -55,8 +55,10 @@ export default function RemittancePage() {
 
     const rawNumeric = Number(amount.replace(/\D/g, ''));
     const numericAmount = toIdr(rawNumeric, currency, rates);
-    const fee = toIdr(Number(adminFeeInput.replace(/\D/g, '')) || 0, currency, rates);
+    const rawFee = Number(adminFeeInput.replace(/\D/g, '')) || 0;
+    const fee = toIdr(rawFee, currency, rates);
     const totalAmount = numericAmount + fee;
+    const displayTotal = rawNumeric + rawFee;
 
     const refNo = 'REM-' + Math.random().toString().slice(2, 10);
     const isDeutsche = isDeutscheBank(sourceBank);
@@ -79,6 +81,10 @@ export default function RemittancePage() {
     formData.append('baseAmount', numericAmount.toString());
     formData.append('adminFee', fee.toString());
     formData.append('amount', totalAmount.toString());
+    formData.append('currency', currency);
+    formData.append('displayAmount', rawNumeric.toString());
+    formData.append('displayAdminFee', rawFee.toString());
+    formData.append('displayTotal', displayTotal.toString());
     formData.append('refNo', refNo);
     formData.append('date', date);
 
@@ -92,9 +98,10 @@ export default function RemittancePage() {
         destination: destination,
         destinationName: destinationName,
         destinationBank: destinationBank,
-        amount: numericAmount,
-        adminFee: fee,
-        total: totalAmount,
+        amount: rawNumeric,
+        adminFee: rawFee,
+        total: displayTotal,
+        currency,
         newBalance: res.newBalance ?? undefined,
         sourceBank: sourceBank,
         refNo,
@@ -111,6 +118,10 @@ export default function RemittancePage() {
     }
     setLoading(false);
   };
+
+  const proofCurrency = status?.currency || 'IDR';
+  const proofIsDeutsche = isDeutscheBank(status?.sourceBank || sourceBank);
+  const proofNumberLocale = proofIsDeutsche ? 'en-US' : 'id-ID';
 
   return (
     <div className="flex-1 flex flex-col pt-12 max-w-2xl mx-auto w-full">
@@ -196,19 +207,19 @@ export default function RemittancePage() {
               <div className="pt-6 border-t border-slate-800">
                 <div className="flex justify-between items-center mb-3 text-sm">
                   <span className="text-slate-400">Amount</span>
-                  <span className="text-white font-mono">IDR {status.amount?.toLocaleString('id-ID')}</span>
+                  <span className="text-white font-mono">{proofCurrency} {status.amount?.toLocaleString(proofNumberLocale)}</span>
                 </div>
                 {status.adminFee ? (
                   <div className="flex justify-between items-center mb-4 text-sm pb-4 border-b border-slate-800">
                     <span className="text-slate-400">Admin Fee</span>
-                    <span className="text-white font-mono">IDR {status.adminFee.toLocaleString('id-ID')}</span>
+                    <span className="text-white font-mono">{proofCurrency} {status.adminFee.toLocaleString(proofNumberLocale)}</span>
                   </div>
                 ) : (
                   <div className="mb-4 pb-4 border-b border-slate-800"></div>
                 )}
                 <div className="flex justify-between items-center">
                   <span className="text-white font-medium">Total</span>
-                  <span className="text-white font-semibold text-lg font-mono">IDR {status.total?.toLocaleString('id-ID')}</span>
+                  <span className="text-white font-semibold text-lg font-mono">{proofCurrency} {status.total?.toLocaleString(proofNumberLocale)}</span>
                 </div>
               </div>
             </div>
@@ -230,6 +241,7 @@ export default function RemittancePage() {
                     amount: status.amount || 0,
                     adminFee: status.adminFee || 0,
                     total: status.total || 0,
+                    currency: status.currency || 'IDR',
                   })
                 }
                 className="px-5 py-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 text-sm font-medium flex items-center space-x-2 transition-all cursor-pointer"

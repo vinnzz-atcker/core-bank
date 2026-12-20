@@ -3,6 +3,7 @@ import path from 'path';
 import { unstable_noStore as noStore } from 'next/cache';
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
+import type { CurrencyCode } from '@/lib/currency';
 
 const dbPath = path.join(process.cwd(), 'data', 'db.json');
 
@@ -26,6 +27,10 @@ export interface TransactionRecord {
   amount: number;
   adminFee: number;
   total: number;
+  currency?: CurrencyCode;
+  displayAmount?: number;
+  displayAdminFee?: number;
+  displayTotal?: number;
   date: string;
   createdAt: string;
 }
@@ -478,6 +483,10 @@ export interface AtomicTransferInput {
   baseAmount: number;
   adminFee: number;
   totalAmount: number;
+  currency?: CurrencyCode;
+  displayAmount?: number;
+  displayAdminFee?: number;
+  displayTotal?: number;
   country?: string;
   refNo: string;
   date: string;
@@ -621,6 +630,10 @@ export const processTransferDb = async (
     amount: Math.round(input.baseAmount),
     adminFee: Math.round(input.adminFee),
     total: totalDelta,
+    currency: input.currency,
+    displayAmount: input.displayAmount,
+    displayAdminFee: input.displayAdminFee,
+    displayTotal: input.displayTotal,
     date: input.date,
     createdAt: new Date().toISOString(),
   };

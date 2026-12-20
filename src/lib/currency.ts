@@ -68,3 +68,22 @@ export function toIdr(
 ): number {
   return Math.round(amount * (rates[currency] ?? 1));
 }
+
+export interface TransactionAmountSource {
+  currency?: CurrencyCode;
+  amount: number;
+  adminFee: number;
+  total: number;
+  displayAmount?: number;
+  displayAdminFee?: number;
+  displayTotal?: number;
+}
+
+export function resolveTransactionAmounts(tx: TransactionAmountSource) {
+  return {
+    currency: tx.currency ?? ('IDR' as CurrencyCode),
+    amount: tx.displayAmount ?? tx.amount,
+    adminFee: tx.displayAdminFee ?? tx.adminFee,
+    total: tx.displayTotal ?? tx.total,
+  };
+}

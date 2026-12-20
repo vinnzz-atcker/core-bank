@@ -129,6 +129,14 @@ export async function transferFunds(formData: FormData) {
   const rawBaseAmount = formData.get('baseAmount');
   const baseAmount = rawBaseAmount !== null ? Number(rawBaseAmount) : amount;
   const adminFee = Number(formData.get('adminFee')) || 0;
+  const rawCurrency = ((formData.get('currency') as string) || 'IDR').toUpperCase();
+  const currency = (['IDR', 'USD', 'EUR'].includes(rawCurrency) ? rawCurrency : 'IDR') as CurrencyCode;
+  const rawDisplayAmount = formData.get('displayAmount');
+  const rawDisplayAdminFee = formData.get('displayAdminFee');
+  const rawDisplayTotal = formData.get('displayTotal');
+  const displayAmount = rawDisplayAmount !== null ? Number(rawDisplayAmount) : baseAmount;
+  const displayAdminFee = rawDisplayAdminFee !== null ? Number(rawDisplayAdminFee) : adminFee;
+  const displayTotal = rawDisplayTotal !== null ? Number(rawDisplayTotal) : amount;
 
   if (!Number.isFinite(baseAmount) || baseAmount <= 0 || !Number.isFinite(adminFee) || adminFee < 0) {
     return { success: false, error: 'Invalid input' };
@@ -150,6 +158,10 @@ export async function transferFunds(formData: FormData) {
     baseAmount,
     adminFee,
     totalAmount: amount,
+    currency,
+    displayAmount: Number.isFinite(displayAmount) ? displayAmount : baseAmount,
+    displayAdminFee: Number.isFinite(displayAdminFee) ? displayAdminFee : adminFee,
+    displayTotal: Number.isFinite(displayTotal) ? displayTotal : amount,
     country,
     refNo,
     date,

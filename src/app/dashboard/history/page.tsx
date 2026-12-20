@@ -5,6 +5,7 @@ import { getTransactions, deleteTransaction, clearBankTransactions } from '@/app
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import type { TransactionRecord } from '@/lib/db';
 import { isDeutscheBank, resolveTransactionDisplayDate } from '@/lib/bankLocale';
+import { resolveTransactionAmounts } from '@/lib/currency';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -92,6 +93,9 @@ export default function HistoryPage() {
   const selectedIsDeutsche = selectedTx ? isDeutscheBank(selectedTx.sourceBank) : false;
   const selectedUseEnglish = selectedIsDeutsche || selectedTx?.type === 'remittance';
   const selectedNumberLocale = selectedIsDeutsche ? 'en-US' : 'id-ID';
+  const selectedAmounts = selectedTx
+    ? resolveTransactionAmounts(selectedTx)
+    : { currency: 'IDR' as const, amount: 0, adminFee: 0, total: 0 };
 
   return (
     <div className="flex-1 flex flex-col pt-14 md:pt-16 pb-12 max-w-4xl mx-auto w-full">
@@ -166,6 +170,7 @@ export default function HistoryPage() {
             {transactions.map((tx) => {
               const txIsDeutsche = isDeutscheBank(tx.sourceBank);
               const txNumberLocale = txIsDeutsche ? 'en-US' : 'id-ID';
+              const txAmounts = resolveTransactionAmounts(tx);
               return (
               <div
                 key={tx.id}
@@ -198,11 +203,11 @@ export default function HistoryPage() {
                 <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-800/60">
                   <div className="text-left lg:text-right">
                     <div className="text-sm md:text-base font-semibold text-red-400 font-mono whitespace-nowrap">
-                      - Rp {tx.total.toLocaleString(txNumberLocale)}
+                      - {txAmounts.currency} {txAmounts.total.toLocaleString(txNumberLocale)}
                     </div>
-                    {tx.adminFee > 0 && (
+                    {txAmounts.adminFee > 0 && (
                       <div className="text-[11px] text-slate-500">
-                        {txIsDeutsche ? 'Includes admin fee Rp' : 'Termasuk biaya admin Rp'} {tx.adminFee.toLocaleString(txNumberLocale)}
+                        {txIsDeutsche ? 'Includes admin fee' : 'Termasuk biaya admin'} {txAmounts.currency} {txAmounts.adminFee.toLocaleString(txNumberLocale)}
                       </div>
                     )}
                   </div>
@@ -223,9 +228,10 @@ export default function HistoryPage() {
                           destinationBank: tx.destinationBank,
                           destination: tx.destination,
                           destinationName: tx.destinationName,
-                          amount: tx.amount,
-                          adminFee: tx.adminFee,
-                          total: tx.total,
+                          amount: txAmounts.amount,
+                          adminFee: txAmounts.adminFee,
+                          total: txAmounts.total,
+                          currency: txAmounts.currency,
                         })
                       }
                       title="Download JPG"
@@ -282,11 +288,11 @@ export default function HistoryPage() {
               <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Bank' : 'Bank Tujuan'}</span><span className="text-blue-400 font-medium text-right">{selectedTx.destinationBank}</span></div>
               <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Account' : 'Rekening Tujuan'}</span><span className="text-white font-mono text-right">{selectedTx.destination}</span></div>
               <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Name' : 'Nama Penerima'}</span><span className="text-white text-right">{selectedTx.destinationName || '-'}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">Rp {selectedTx.amount.toLocaleString(selectedNumberLocale)}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">Rp {selectedTx.adminFee.toLocaleString(selectedNumberLocale)}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">{selectedAmounts.currency} {selectedAmounts.amount.toLocaleString(selectedNumberLocale)}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">{selectedAmounts.currency} {selectedAmounts.adminFee.toLocaleString(selectedNumberLocale)}</span></div>
               <div className="flex justify-between gap-4 pt-2 border-t border-slate-800 font-semibold">
                 <span className="text-white">Total</span>
-                <span className="text-emerald-400 font-mono">Rp {selectedTx.total.toLocaleString(selectedNumberLocale)}</span>
+                <span className="text-emerald-400 font-mono">{selectedAmounts.currency} {selectedAmounts.total.toLocaleString(selectedNumberLocale)}</span>
               </div>
             </div>
 
@@ -307,9 +313,10 @@ export default function HistoryPage() {
                     destinationBank: selectedTx.destinationBank,
                     destination: selectedTx.destination,
                     destinationName: selectedTx.destinationName,
-                    amount: selectedTx.amount,
-                    adminFee: selectedTx.adminFee,
-                    total: selectedTx.total,
+                    amount: selectedAmounts.amount,
+                    adminFee: selectedAmounts.adminFee,
+                    total: selectedAmounts.total,
+                    currency: selectedAmounts.currency,
                   })
                 }
                 className="flex-1 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-sm font-medium cursor-pointer"

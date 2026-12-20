@@ -1,4 +1,5 @@
 import { isDeutscheBank } from '@/lib/bankLocale';
+import type { CurrencyCode } from '@/lib/currency';
 
 export interface ReceiptJpgData {
   title: string; // e.g. 'TRANSFER SUCCESSFUL' or 'REMITTANCE SUCCESSFUL'
@@ -13,6 +14,7 @@ export interface ReceiptJpgData {
   amount: number;
   adminFee?: number;
   total: number;
+  currency?: CurrencyCode;
 }
 
 const getBankLogoPath = (bankName: string): string => {
@@ -52,6 +54,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   const hasFee = Boolean(data.adminFee && data.adminFee > 0);
   const isDeutsche = isDeutscheBank(data.sourceBank);
   const numberLocale = isDeutsche ? 'en-US' : 'id-ID';
+  const currency = data.currency || 'IDR';
   const width = 1160;
   const height = hasFee ? 1220 : 1140;
 
@@ -196,7 +199,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.textAlign = 'right';
   ctx.font = '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`IDR ${data.amount.toLocaleString(numberLocale)}`, rightX, curY);
+  ctx.fillText(`${currency} ${data.amount.toLocaleString(numberLocale)}`, rightX, curY);
 
   if (hasFee) {
     curY += 62;
@@ -208,7 +211,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
     ctx.textAlign = 'right';
     ctx.font = '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`IDR ${(data.adminFee ?? 0).toLocaleString(numberLocale)}`, rightX, curY);
+    ctx.fillText(`${currency} ${(data.adminFee ?? 0).toLocaleString(numberLocale)}`, rightX, curY);
   }
 
   // Divider before Total
@@ -230,7 +233,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.textAlign = 'right';
   ctx.font = '600 34px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`IDR ${data.total.toLocaleString(numberLocale)}`, rightX, totalY);
+  ctx.fillText(`${currency} ${data.total.toLocaleString(numberLocale)}`, rightX, totalY);
 
   // Trigger JPG download
   const dataUrl = canvas.toDataURL('image/jpeg', 0.95);

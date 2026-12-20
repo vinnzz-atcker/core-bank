@@ -63,6 +63,10 @@ export async function POST(req: NextRequest) {
       baseAmount,
       adminFee,
       totalAmount,
+      currency,
+      displayAmount: rawAmount,
+      displayAdminFee: rawFee,
+      displayTotal: rawAmount + rawFee,
       refNo,
       date,
     });
