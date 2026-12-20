@@ -7,7 +7,7 @@ export const EXCHANGE_RATES: Record<CurrencyCode, number> = {
 };
 
 export const CURRENCY_SYMBOLS: Record<CurrencyCode, string> = {
-  IDR: 'Rp',
+  IDR: 'Rp.',
   USD: '$',
   EUR: '€',
 };

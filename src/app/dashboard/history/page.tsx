@@ -143,7 +143,7 @@ export default function HistoryPage() {
             {isDeutscheActive ? 'Total Amount' : 'Total Nominal'}
           </div>
           <div className="text-xl md:text-2xl font-semibold text-emerald-400 mt-1">
-            Rp {totalAmount.toLocaleString(activeNumberLocale)}
+            Rp. {totalAmount.toLocaleString(activeNumberLocale)}
           </div>
         </div>
       </div>

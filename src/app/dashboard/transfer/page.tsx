@@ -337,7 +337,7 @@ export default function TransferPage() {
                                 </div>
                                 {currency !== 'IDR' && Number(amount.replace(/\D/g, '')) > 0 && (
                                     <div className="text-xs text-emerald-400 font-mono pl-1">
-                                        ≈ Rp {toIdr(Number(amount.replace(/\D/g, '')), currency, rates).toLocaleString('id-ID')} (1 {currency} = Rp {rates[currency].toLocaleString('id-ID')})
+                                        ≈ Rp. {toIdr(Number(amount.replace(/\D/g, '')), currency, rates).toLocaleString('id-ID')} (1 {currency} = Rp. {rates[currency].toLocaleString('id-ID')})
                                     </div>
                                 )}
                             </div>

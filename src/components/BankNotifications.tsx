@@ -181,7 +181,7 @@ export default function BankNotifications() {
                 </button>
               </div>
               <div className="text-white font-semibold font-mono text-sm mt-0.5">
-                {toast.type === 'in' ? '+' : '-'} Rp {toast.amount.toLocaleString(isDeutsche ? 'en-US' : 'id-ID')}
+                {toast.type === 'in' ? '+' : '-'} Rp. {toast.amount.toLocaleString(isDeutsche ? 'en-US' : 'id-ID')}
               </div>
               <p className="text-slate-400 text-xs mt-0.5 truncate">{toast.message}</p>
             </div>
@@ -278,7 +278,7 @@ export default function BankNotifications() {
                             n.type === 'in' ? 'text-emerald-300' : 'text-red-300'
                           }`}
                         >
-                          {n.type === 'in' ? '+' : '-'} Rp {n.amount.toLocaleString(numberLocale)}
+                          {n.type === 'in' ? '+' : '-'} Rp. {n.amount.toLocaleString(numberLocale)}
                         </span>
                       </div>
                       <p className="text-xs text-slate-300 mt-0.5 leading-snug">{n.message}</p>

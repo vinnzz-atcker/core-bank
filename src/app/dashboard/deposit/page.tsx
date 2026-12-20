@@ -93,7 +93,7 @@ export default function DepositPage() {
                 </div>
                 {status.currency && status.currency !== 'IDR' && (
                   <div className="text-right text-xs text-slate-400 font-mono mt-1">
-                    ({status.currency} {(status.rawAmount ?? 0).toLocaleString('en-US')} × Rp {rates[status.currency].toLocaleString('id-ID')})
+                    ({status.currency} {(status.rawAmount ?? 0).toLocaleString('en-US')} × Rp. {rates[status.currency].toLocaleString('id-ID')})
                   </div>
                 )}
               </div>
@@ -141,7 +141,7 @@ export default function DepositPage() {
               </div>
               {currency !== 'IDR' && rawNumeric > 0 && (
                 <div className="text-xs text-emerald-400 font-mono pl-1">
-                  {isDeutscheBank(bankName) ? 'Conversion to Rupiah' : 'Konversi ke Rupiah'}: Rp {previewIdr.toLocaleString('id-ID')} (1 {currency} = Rp {rates[currency].toLocaleString('id-ID')})
+                  {isDeutscheBank(bankName) ? 'Conversion to Rupiah' : 'Konversi ke Rupiah'}: Rp. {previewIdr.toLocaleString('id-ID')} (1 {currency} = Rp. {rates[currency].toLocaleString('id-ID')})
                 </div>
               )}
             </div>

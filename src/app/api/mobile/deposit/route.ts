@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     const amountInIdr = toIdr(rawAmount, currency, rates);
     const currencyNote =
       currency !== 'IDR'
-        ? ` (${currency} ${rawAmount.toLocaleString('en-US')} → Rp ${amountInIdr.toLocaleString('id-ID')})`
+        ? ` (${currency} ${rawAmount.toLocaleString('en-US')} → Rp. ${amountInIdr.toLocaleString('id-ID')})`
         : '';
 
     const userAccount = await resolvePrimaryUserAccount();

@@ -355,7 +355,7 @@ export default function RemittancePage() {
                 <div className="text-xs text-slate-400 pl-2 pt-1 font-mono">
                   {currency === 'IDR'
                     ? `~ $${(Number(amount.replace(/\D/g, '')) / rates.USD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD • €${(Number(amount.replace(/\D/g, '')) / rates.EUR || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR`
-                    : `${isDeutscheBank(sourceBank) ? 'Conversion to Rupiah' : 'Konversi ke Rupiah'}: Rp ${toIdr(Number(amount.replace(/\D/g, '')) || 0, currency, rates).toLocaleString('id-ID')} (1 ${currency} = Rp ${rates[currency].toLocaleString('id-ID')})`}
+                    : `${isDeutscheBank(sourceBank) ? 'Conversion to Rupiah' : 'Konversi ke Rupiah'}: Rp. ${toIdr(Number(amount.replace(/\D/g, '')) || 0, currency, rates).toLocaleString('id-ID')} (1 ${currency} = Rp. ${rates[currency].toLocaleString('id-ID')})`}
                 </div>
               </div>
 

@@ -219,7 +219,7 @@ export async function depositFunds(formData: FormData) {
   const amountInIdr = toIdr(rawAmount, currency, rates);
   const currencyNote =
     currency !== 'IDR'
-      ? ` (${currency} ${rawAmount.toLocaleString('en-US')} → Rp ${amountInIdr.toLocaleString('id-ID')})`
+      ? ` (${currency} ${rawAmount.toLocaleString('en-US')} → Rp. ${amountInIdr.toLocaleString('id-ID')})`
       : '';
 
   const res = await processDepositDb(session.account_number, bankName, amountInIdr, currencyNote);
