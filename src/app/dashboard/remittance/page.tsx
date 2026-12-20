@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { transferFunds, getBankProfile, getLiveExchangeRates } from '@/app/actions';
+import { transferFunds, getBankProfile, getLiveExchangeRates, getWibTime } from '@/app/actions';
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, type CurrencyCode } from '@/lib/currency';
+import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -58,7 +59,14 @@ export default function RemittancePage() {
     const totalAmount = numericAmount + fee;
 
     const refNo = 'REM-' + Math.random().toString().slice(2, 10);
-    const date = new Date().toLocaleString('id-ID');
+    const isDeutsche = isDeutscheBank(sourceBank);
+    let date: string;
+    if (isDeutsche) {
+      const time = await getWibTime();
+      date = formatGermanDateTime(time.epochMs);
+    } else {
+      date = new Date().toLocaleString('id-ID');
+    }
 
     const formData = new FormData();
     formData.append('type', 'remittance');
@@ -80,7 +88,7 @@ export default function RemittancePage() {
       window.dispatchEvent(new Event('refresh-notifications'));
       setStatus({ 
         type: 'success', 
-        message: 'REMITTANCE SUCCESSFUL',
+        message: isDeutsche ? 'TRANSACTION SUCCESSFUL' : 'REMITTANCE SUCCESSFUL',
         destination: destination,
         destinationName: destinationName,
         destinationBank: destinationBank,
@@ -335,7 +343,7 @@ export default function RemittancePage() {
                 <div className="text-xs text-slate-400 pl-2 pt-1 font-mono">
                   {currency === 'IDR'
                     ? `~ $${(Number(amount.replace(/\D/g, '')) / rates.USD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD • €${(Number(amount.replace(/\D/g, '')) / rates.EUR || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EUR`
-                    : `Konversi ke Rupiah: Rp ${toIdr(Number(amount.replace(/\D/g, '')) || 0, currency, rates).toLocaleString('id-ID')} (1 ${currency} = Rp ${rates[currency].toLocaleString('id-ID')})`}
+                    : `${isDeutscheBank(sourceBank) ? 'Conversion to Rupiah' : 'Konversi ke Rupiah'}: Rp ${toIdr(Number(amount.replace(/\D/g, '')) || 0, currency, rates).toLocaleString('id-ID')} (1 ${currency} = Rp ${rates[currency].toLocaleString('id-ID')})`}
                 </div>
               </div>
 

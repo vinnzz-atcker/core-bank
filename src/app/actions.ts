@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { fetchLiveExchangeRates, toIdr, type CurrencyCode } from '@/lib/currency';
+import { formatTransactionDate } from '@/lib/bankLocale';
 import {
   getDb,
   getBalanceDb,
@@ -134,7 +135,8 @@ export async function transferFunds(formData: FormData) {
   }
   const country = (formData.get('country') as string) || undefined;
   const refNo = (formData.get('refNo') as string) || `TRF-${Date.now().toString().slice(-8)}`;
-  const date = (formData.get('date') as string) || new Date().toLocaleString('id-ID');
+  const rawDate = (formData.get('date') as string) || '';
+  const date = rawDate || formatTransactionDate(Date.now(), sourceBank);
 
   const res = await processTransferDb({
     accountNumber: session.account_number,
@@ -170,21 +172,21 @@ export async function getLiveExchangeRates() {
 
 export async function getWibTime(): Promise<{ epochMs: number; isLive: boolean }> {
   try {
-    const res = await fetch('https://timeapi.io/api/time/current/zone?timeZone=Asia/Jakarta', {
+    const res = await fetch('https://timeapi.io/api/time/current/zone?timeZone=UTC', {
       cache: 'no-store',
       signal: AbortSignal.timeout(4000),
     });
     if (res.ok) {
       const data = await res.json();
       if (data?.dateTime) {
-        const parsed = new Date(`${data.dateTime}+07:00`).getTime();
+        const parsed = new Date(`${data.dateTime}Z`).getTime();
         if (Number.isFinite(parsed)) {
           return { epochMs: parsed, isLive: true };
         }
       }
     }
   } catch {
-    // Fallback to server UTC clock formatted in Asia/Jakarta
+    // Fallback to server UTC clock
   }
   return { epochMs: Date.now(), isLive: false };
 }
