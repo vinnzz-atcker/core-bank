@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { transferFunds, getBankProfile, getLiveExchangeRates, getWibTime } from '@/app/actions';
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
-import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, type CurrencyCode } from '@/lib/currency';
+import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, formatCurrencyAmount, type CurrencyCode } from '@/lib/currency';
 import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
 import Image from 'next/image';
 
@@ -119,7 +119,7 @@ export default function TransferPage() {
         setLoading(false);
     };
 
-    const proofCurrency = status?.currency || 'IDR';
+    const proofCurrency: CurrencyCode = status?.currency || 'IDR';
     const proofIsDeutsche = isDeutscheBank(status?.sourceBank || sourceBank);
     const proofNumberLocale = proofIsDeutsche ? 'en-US' : 'id-ID';
 
@@ -202,19 +202,19 @@ export default function TransferPage() {
                             <div className="pt-6 border-t border-slate-800">
                                 <div className="flex justify-between items-center mb-3 text-sm">
                                     <span className="text-slate-400">Amount</span>
-                                    <span className="text-white font-mono">{proofCurrency} {status.amount?.toLocaleString(proofNumberLocale)}</span>
+                                    <span className="text-white font-mono">{formatCurrencyAmount(status.amount ?? 0, proofCurrency, proofNumberLocale)}</span>
                                 </div>
                                 {status.adminFee ? (
                                     <div className="flex justify-between items-center mb-4 text-sm pb-4 border-b border-slate-800">
                                         <span className="text-slate-400">Admin Fee</span>
-                                        <span className="text-white font-mono">{proofCurrency} {status.adminFee.toLocaleString(proofNumberLocale)}</span>
+                                        <span className="text-white font-mono">{formatCurrencyAmount(status.adminFee, proofCurrency, proofNumberLocale)}</span>
                                     </div>
                                 ) : (
                                     <div className="mb-4 pb-4 border-b border-slate-800"></div>
                                 )}
                                 <div className="flex justify-between items-center">
                                     <span className="text-white font-medium">Total</span>
-                                    <span className="text-white font-semibold text-lg font-mono">{proofCurrency} {status.total?.toLocaleString(proofNumberLocale)}</span>
+                                    <span className="text-white font-semibold text-lg font-mono">{formatCurrencyAmount(status.total ?? 0, proofCurrency, proofNumberLocale)}</span>
                                 </div>
                             </div>
                         </div>

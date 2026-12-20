@@ -5,7 +5,7 @@ import { getTransactions, deleteTransaction, clearBankTransactions } from '@/app
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import type { TransactionRecord } from '@/lib/db';
 import { isDeutscheBank, resolveTransactionDisplayDate } from '@/lib/bankLocale';
-import { resolveTransactionAmounts } from '@/lib/currency';
+import { resolveTransactionAmounts, formatCurrencyAmount } from '@/lib/currency';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -203,11 +203,11 @@ export default function HistoryPage() {
                 <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-800/60">
                   <div className="text-left lg:text-right">
                     <div className="text-sm md:text-base font-semibold text-red-400 font-mono whitespace-nowrap">
-                      - {txAmounts.currency} {txAmounts.total.toLocaleString(txNumberLocale)}
+                      - {formatCurrencyAmount(txAmounts.total, txAmounts.currency, txNumberLocale)}
                     </div>
                     {txAmounts.adminFee > 0 && (
                       <div className="text-[11px] text-slate-500">
-                        {txIsDeutsche ? 'Includes admin fee' : 'Termasuk biaya admin'} {txAmounts.currency} {txAmounts.adminFee.toLocaleString(txNumberLocale)}
+                        {txIsDeutsche ? 'Includes admin fee' : 'Termasuk biaya admin'} {formatCurrencyAmount(txAmounts.adminFee, txAmounts.currency, txNumberLocale)}
                       </div>
                     )}
                   </div>
@@ -288,11 +288,11 @@ export default function HistoryPage() {
               <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Bank' : 'Bank Tujuan'}</span><span className="text-blue-400 font-medium text-right">{selectedTx.destinationBank}</span></div>
               <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Account' : 'Rekening Tujuan'}</span><span className="text-white font-mono text-right">{selectedTx.destination}</span></div>
               <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Beneficiary Name' : 'Nama Penerima'}</span><span className="text-white text-right">{selectedTx.destinationName || '-'}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">{selectedAmounts.currency} {selectedAmounts.amount.toLocaleString(selectedNumberLocale)}</span></div>
-              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">{selectedAmounts.currency} {selectedAmounts.adminFee.toLocaleString(selectedNumberLocale)}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Amount' : 'Nominal'}</span><span className="text-white font-mono text-right">{formatCurrencyAmount(selectedAmounts.amount, selectedAmounts.currency, selectedNumberLocale)}</span></div>
+              <div className="flex justify-between gap-4"><span className="text-slate-400 shrink-0">{selectedUseEnglish ? 'Admin Fee' : 'Biaya Admin'}</span><span className="text-white font-mono text-right">{formatCurrencyAmount(selectedAmounts.adminFee, selectedAmounts.currency, selectedNumberLocale)}</span></div>
               <div className="flex justify-between gap-4 pt-2 border-t border-slate-800 font-semibold">
                 <span className="text-white">Total</span>
-                <span className="text-emerald-400 font-mono">{selectedAmounts.currency} {selectedAmounts.total.toLocaleString(selectedNumberLocale)}</span>
+                <span className="text-emerald-400 font-mono">{formatCurrencyAmount(selectedAmounts.total, selectedAmounts.currency, selectedNumberLocale)}</span>
               </div>
             </div>
 

@@ -87,3 +87,13 @@ export function resolveTransactionAmounts(tx: TransactionAmountSource) {
     total: tx.displayTotal ?? tx.total,
   };
 }
+
+export function formatCurrencyAmount(
+  amount: number,
+  currency: CurrencyCode = 'IDR',
+  locale = 'id-ID'
+): string {
+  const symbol = CURRENCY_SYMBOLS[currency] ?? currency;
+  const spacing = currency === 'IDR' ? ' ' : '';
+  return `${symbol}${spacing}${amount.toLocaleString(locale)} ${currency}`;
+}

@@ -1,5 +1,5 @@
 import { isDeutscheBank } from '@/lib/bankLocale';
-import type { CurrencyCode } from '@/lib/currency';
+import { formatCurrencyAmount, type CurrencyCode } from '@/lib/currency';
 
 export interface ReceiptJpgData {
   title: string; // e.g. 'TRANSFER SUCCESSFUL' or 'REMITTANCE SUCCESSFUL'
@@ -199,7 +199,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.textAlign = 'right';
   ctx.font = '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`${currency} ${data.amount.toLocaleString(numberLocale)}`, rightX, curY);
+  ctx.fillText(formatCurrencyAmount(data.amount, currency, numberLocale), rightX, curY);
 
   if (hasFee) {
     curY += 62;
@@ -211,7 +211,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
     ctx.textAlign = 'right';
     ctx.font = '400 28px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(`${currency} ${(data.adminFee ?? 0).toLocaleString(numberLocale)}`, rightX, curY);
+    ctx.fillText(formatCurrencyAmount(data.adminFee ?? 0, currency, numberLocale), rightX, curY);
   }
 
   // Divider before Total
@@ -233,7 +233,7 @@ export async function downloadReceiptJpg(data: ReceiptJpgData): Promise<void> {
   ctx.textAlign = 'right';
   ctx.font = '600 34px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.fillStyle = '#ffffff';
-  ctx.fillText(`${currency} ${data.total.toLocaleString(numberLocale)}`, rightX, totalY);
+  ctx.fillText(formatCurrencyAmount(data.total, currency, numberLocale), rightX, totalY);
 
   // Trigger JPG download
   const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
