@@ -93,7 +93,7 @@ export function formatCurrencyAmount(
   currency: CurrencyCode = 'IDR',
   locale = 'id-ID'
 ): string {
-  const symbol = CURRENCY_SYMBOLS[currency] ?? currency;
+  const symbol = currency === 'IDR' ? 'Rp.' : (CURRENCY_SYMBOLS[currency] ?? currency);
   const spacing = currency === 'IDR' ? ' ' : '';
   return `${symbol}${spacing}${amount.toLocaleString(locale)} ${currency}`;
 }
