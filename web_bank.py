@@ -35,6 +35,7 @@ Semua prompt transfer punya opsi batal 0/b.
 from __future__ import annotations
 
 import argparse
+import atexit
 import json
 import os
 import re
@@ -47,6 +48,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+GREEN = "\033[92m"
+RESET_COLOR = "\033[0m"
+
 DEFAULT_BASE_URL = os.environ.get(
     "WEB_BANK_URL",
     "https://core-globalserver-bank.vercel.app",
@@ -55,6 +59,36 @@ DEFAULT_BASE_URL = os.environ.get(
 
 class BankApiError(RuntimeError):
     """Error saat mengambil/mengirim data ke API web bank."""
+
+
+def reset_terminal_color() -> None:
+    try:
+        if sys.stdout.isatty():
+            sys.stdout.write(RESET_COLOR)
+            sys.stdout.flush()
+    except Exception:
+        pass
+
+
+def setup_green_terminal() -> None:
+    """Aktifkan output hijau di Linux/macOS/Windows terminal."""
+    if os.name == "nt":
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32
+            handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+            mode = ctypes.c_uint32()
+            if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+                # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+                kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+        except Exception:
+            pass
+
+    if sys.stdout.isatty():
+        atexit.register(reset_terminal_color)
+        sys.stdout.write(GREEN)
+        sys.stdout.flush()
 
 
 class BankClient:
@@ -731,6 +765,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    setup_green_terminal()
     args = parse_args()
     api_key = os.environ.get("WEB_BANK_API_KEY") or os.environ.get("MOBILE_API_KEY")
     client = BankClient(args.url, api_key=api_key)
