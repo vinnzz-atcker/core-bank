@@ -138,19 +138,40 @@ def fetch_snapshot(client: BankClient, bank_names: list[str], is_s2s: bool) -> d
     return results
 
 
+def snapshot_signature(bank_names: list[str], snapshot: dict[str, dict]) -> tuple:
+    """Penanda isi data untuk mendeteksi apakah saldo benar-benar berubah."""
+    items = []
+    for bank_name in bank_names:
+        result = snapshot.get(bank_name, {})
+        if result.get("error"):
+            items.append((bank_name, "error", result.get("error")))
+            continue
+        profile = result.get("profile") or {}
+        items.append((
+            bank_name,
+            profile.get("name"),
+            profile.get("account_number"),
+            profile.get("balance"),
+        ))
+    return tuple(items)
+
+
 def render_table(
     mode_label: str,
     base_url: str,
     interval: float,
     bank_names: list[str],
     snapshot: dict[str, dict],
+    repaint: bool = False,
 ) -> None:
     updated_at = datetime.now().strftime("%H:%M:%S")
-    print("=" * 84)
-    print(f"  WEB BANK - {mode_label.upper()}")
-    print(f"  Sumber     : {base_url}")
-    print(f"  Diperbarui : {updated_at} (auto-refresh tiap {interval:g} detik)")
-    print("=" * 84)
+    lines: list[str] = [
+        "=" * 84,
+        f"  WEB BANK - {mode_label.upper()}",
+        f"  Sumber     : {base_url}",
+        f"  Diperbarui : {updated_at} (auto-sync tiap {interval:g} detik, tanpa kedip)",
+        "=" * 84,
+    ]
 
     headers = ["No", "Bank", "Pemilik", "No. Rekening", "Saldo"]
     rows: list[list[str]] = []
@@ -184,14 +205,32 @@ def render_table(
     def format_row(row: list[str]) -> str:
         return " | ".join(cell.ljust(widths[i]) for i, cell in enumerate(row))
 
-    print(format_row(headers))
-    print("-+-".join("-" * width for width in widths))
+    lines.append(format_row(headers))
+    lines.append("-+-".join("-" * width for width in widths))
     for row in rows:
-        print(format_row(row))
+        lines.append(format_row(row))
 
-    print("=" * 84)
-    print("  Enter = refresh sekarang | ketik m lalu Enter = kembali ke menu | ketik q = keluar")
-    print("  Saldo dibaca langsung dari database web. Transfer di web akan langsung terlihat.")
+    lines.extend([
+        "=" * 84,
+        "  Enter = refresh sekarang | ketik m lalu Enter = kembali ke menu | ketik q = keluar",
+        "  Saldo dibaca langsung dari database web. Transfer di web akan langsung terlihat.",
+    ])
+
+    if not sys.stdout.isatty():
+        print("\n".join(lines))
+        return
+
+    if repaint:
+        # Gambar ulang di tempat (tanpa clear layar) hanya saat data berubah.
+        sys.stdout.write("\033[H")
+        for line in lines:
+            sys.stdout.write("\033[K" + line + "\n")
+        sys.stdout.write("\033[J")
+        sys.stdout.flush()
+    else:
+        for line in lines:
+            print(line)
+        sys.stdout.flush()
 
 
 def wait_for_input(timeout: float) -> str | None:
@@ -238,43 +277,52 @@ def live_mode(client: BankClient, choice: str, interval: float) -> str:
     """Tampilkan saldo mode terpilih. Return 'menu' atau 'exit'."""
     is_s2s = choice == "2"
     mode_label = "Server to Server" if is_s2s else "Global Server"
+
     bank_names: list[str] | None = None
-
-    while True:
+    while bank_names is None:
         clear_screen()
-        if bank_names is None:
-            try:
-                bank_names = client.get_bank_list()
-            except Exception as exc:
-                print("=" * 84)
-                print(f"  WEB BANK - {mode_label.upper()}")
-                print("=" * 84)
-                print(f"  Gagal mengambil daftar bank dari {client.base_url}")
-                print(f"  Error: {exc}")
-                print("  Mencoba lagi otomatis... (ketik m lalu Enter = menu | q = keluar)")
-                action = wait_for_input(interval)
-                if action in ("m", "0", "menu", "kembali", "b", "back"):
-                    return "menu"
-                if action in ("q", "exit", "quit", "keluar"):
-                    return "exit"
-                continue
-
         try:
-            snapshot = fetch_snapshot(client, bank_names, is_s2s)
-            render_table(mode_label, client.base_url, interval, bank_names, snapshot)
+            bank_names = client.get_bank_list()
         except Exception as exc:
             print("=" * 84)
             print(f"  WEB BANK - {mode_label.upper()}")
             print("=" * 84)
-            print(f"  Gagal mengambil data saldo: {exc}")
-            print("  Mencoba lagi otomatis... (ketik m lalu Enter = menu | q = keluar)")
+            print(f"  Gagal mengambil daftar bank dari {client.base_url}")
+            print(f"  Error: {exc}")
+            print("  Enter = coba lagi | ketik m lalu Enter = menu | ketik q = keluar")
+            action = wait_for_input(None)
+            if action in ("m", "0", "menu", "kembali", "b", "back"):
+                return "menu"
+            if action in ("q", "exit", "quit", "keluar"):
+                return "exit"
 
+    clear_screen()
+    snapshot = fetch_snapshot(client, bank_names, is_s2s)
+    render_table(mode_label, client.base_url, interval, bank_names, snapshot)
+    last_signature = snapshot_signature(bank_names, snapshot)
+
+    while True:
         action = wait_for_input(interval)
         if action in ("m", "0", "menu", "kembali", "b", "back"):
             return "menu"
         if action in ("q", "exit", "quit", "keluar"):
             return "exit"
-        # Enter atau input lain = langsung refresh di iterasi berikutnya.
+
+        forced_refresh = action is not None  # Enter / input lain = refresh paksa
+        new_snapshot = fetch_snapshot(client, bank_names, is_s2s)
+        new_signature = snapshot_signature(bank_names, new_snapshot)
+
+        # Auto-sync berjalan diam-diam. Layar hanya digambar ulang jika data berubah.
+        if forced_refresh or new_signature != last_signature:
+            render_table(
+                mode_label,
+                client.base_url,
+                interval,
+                bank_names,
+                new_snapshot,
+                repaint=True,
+            )
+            last_signature = new_signature
 
 
 def parse_args() -> argparse.Namespace:
