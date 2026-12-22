@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""CLI Web Bank - saldo realtime, pilih bank, dan transfer antar bank.
+"""CLI Layer 2 Bank - saldo realtime, pilih bank, dan transfer antar bank.
 
-Data diambil langsung dari API web bank setiap kali menu dibuka atau
+Data diambil langsung dari API layer 2 bank setiap kali menu dibuka atau
 di-refresh, tanpa auto-refresh berkala dan tanpa menggeser/menggambar ulang
 layar. Tampilan dibuat statis dan sederhana supaya tidak berkedip.
 
 Pemakaian:
-    python3 web_bank.py
+    Jalankan script ini dengan python3.
 
 Menu utama:
     1. Global Server
@@ -15,7 +15,7 @@ Menu utama:
 
 Di daftar bank:
     - Ketik nomor bank lalu Enter untuk melihat saldo & menu transfer
-    - Enter / r = refresh data dari web
+    - Enter / r = refresh data dari layer 2
     - 0 / b = kembali ke menu utama
     - q = keluar
 
@@ -29,7 +29,7 @@ Di detail bank:
 
 Transfer bisa dilakukan ke norek yang tertera di Global Server maupun
 Server to Server (pilih nomor tujuan atau ketik langsung norek tujuan).
-Mata uang transfer bisa dipilih IDR/USD/EUR mengikuti kurs live web, dan
+Mata uang transfer bisa dipilih IDR/USD/EUR mengikuti kurs live layer 2, dan
 riwayat transaksi ditampilkan sesuai mata uang transaksinya.
 Semua prompt transfer punya opsi batal 0/b.
 """
@@ -59,13 +59,13 @@ DEFAULT_EXCHANGE_RATES = {
 }
 
 DEFAULT_BASE_URL = os.environ.get(
-    "WEB_BANK_URL",
+    "LAYER2_BANK_URL",
     "https://core-globalserver-bank.vercel.app",
 )
 
 
 class BankApiError(RuntimeError):
-    """Error saat mengambil/mengirim data ke API web bank."""
+    """Error saat mengambil/mengirim data ke API layer 2 bank."""
 
 
 def reset_terminal_color() -> None:
@@ -122,7 +122,7 @@ class BankClient:
 
         headers = {
             "Accept": "application/json",
-            "User-Agent": "WebBankPythonCLI/1.0",
+            "User-Agent": "Layer2BankPythonCLI/1.0",
             "Cache-Control": "no-cache",
         }
         if self.api_key:
@@ -147,7 +147,7 @@ class BankClient:
                 pass
             raise BankApiError(message) from exc
         except urllib.error.URLError as exc:
-            raise BankApiError(f"Tidak dapat terhubung ke web: {exc.reason}") from exc
+            raise BankApiError(f"Tidak dapat terhubung ke layer 2: {exc.reason}") from exc
         except (TimeoutError, json.JSONDecodeError) as exc:
             raise BankApiError(str(exc)) from exc
 
@@ -163,7 +163,7 @@ class BankClient:
         names = [str(bank.get("name", "")).strip() for bank in banks]
         names = [name for name in names if name]
         if not names:
-            raise BankApiError("Daftar bank kosong dari API web")
+            raise BankApiError("Daftar bank kosong dari API layer 2")
         return names
 
     def get_account(self, bank_name: str) -> dict:
@@ -179,7 +179,7 @@ class BankClient:
         return data.get("transactions") or []
 
     def get_rates(self) -> dict[str, float]:
-        """Ambil kurs live yang sama dengan yang dipakai web."""
+        """Ambil kurs live yang sama dengan yang dipakai layer 2."""
         rates = dict(DEFAULT_EXCHANGE_RATES)
         try:
             data = self._get_json("/api/mobile/account", {"bank": "BCA"})
@@ -241,7 +241,7 @@ def format_currency_amount(
     currency: str = "IDR",
     bank_name: str | None = None,
 ) -> str:
-    """Format nominal sesuai formatCurrencyAmount di web."""
+    """Format nominal sesuai formatCurrencyAmount di layer 2."""
     currency = (currency or "IDR").upper()
     try:
         amount = float(value or 0)
@@ -276,7 +276,7 @@ def strip_s2s(bank_name: str) -> str:
 
 
 def format_bank_datetime(bank_name: str) -> str:
-    """Format tanggal & jam mengikuti WibClock di web."""
+    """Format tanggal & jam mengikuti WibClock di layer 2."""
     is_deutsche = strip_s2s(bank_name).lower() == "deutsche bank"
     tz_name = "Europe/Berlin" if is_deutsche else "Asia/Jakarta"
     try:
@@ -355,7 +355,7 @@ def print_table(mode_label: str, bank_names: list[str], snapshot: dict[str, dict
 
     print()
     print("=" * 84)
-    print(f"  WEB BANK - {mode_label.upper()}")
+    print(f"  LAYER 2 BANK - {mode_label.upper()}")
     print("=" * 84)
     for line in make_table_lines(headers, rows):
         print(line)
@@ -781,7 +781,7 @@ def show_menu() -> str | None:
     while True:
         print()
         print("=" * 84)
-        print("  WEB BANK CLI - REALTIME BALANCE")
+        print("  LAYER 2 BANK CLI - REALTIME BALANCE")
         print("=" * 84)
         print("  1. Global Server")
         print("  2. Server to Server")
@@ -804,7 +804,7 @@ def live_mode(client: BankClient, choice: str) -> str:
     mode_label = "Server to Server" if is_s2s else "Global Server"
 
     while True:
-        print("\nMemuat data dari web...")
+        print("\nMemuat data dari layer 2")
         try:
             bank_names = client.get_bank_list()
             snapshot = fetch_snapshot(client, bank_names, is_s2s)
@@ -855,12 +855,12 @@ def live_mode(client: BankClient, choice: str) -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Tampilkan saldo bank dan transfer dari web bank (Global Server / Server to Server)."
+        description="Tampilkan saldo bank dan transfer dari layer 2 bank (Global Server / Server to Server)."
     )
     parser.add_argument(
         "--url",
         default=DEFAULT_BASE_URL,
-        help=f"Base URL web bank (default: {DEFAULT_BASE_URL})",
+        help=f"Base URL layer 2 bank (default: {DEFAULT_BASE_URL})",
     )
     return parser.parse_args()
 
@@ -868,7 +868,7 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     setup_green_terminal()
     args = parse_args()
-    api_key = os.environ.get("WEB_BANK_API_KEY") or os.environ.get("MOBILE_API_KEY")
+    api_key = os.environ.get("LAYER2_BANK_API_KEY") or os.environ.get("MOBILE_API_KEY")
     client = BankClient(args.url, api_key=api_key)
 
     while True:
