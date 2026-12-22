@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """CLI Web Bank - saldo realtime, pilih bank, dan transfer antar bank.
 
-Data dibaca langsung dari API web bank, lalu auto-sync di belakang layar.
-Tampilan hanya digambar ulang kalau ada data yang berubah supaya tidak kedip.
+Data diambil langsung dari API web bank setiap kali menu dibuka atau
+di-refresh, tanpa auto-refresh berkala dan tanpa menggeser/menggambar ulang
+layar. Tampilan dibuat statis dan sederhana supaya tidak berkedip.
 
 Pemakaian:
     python3 web_bank.py
@@ -14,8 +15,9 @@ Menu utama:
 
 Di daftar bank:
     - Ketik nomor bank lalu Enter untuk melihat saldo & menu transfer
-    - m lalu Enter = kembali ke menu utama
-    - q lalu Enter = keluar
+    - Enter / r = refresh data dari web
+    - m = kembali ke menu utama
+    - q = keluar
 
 Transfer bisa dilakukan ke norek yang tertera di Global Server maupun
 Server to Server (pilih nomor tujuan atau ketik langsung norek tujuan).
@@ -33,13 +35,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
 
 DEFAULT_BASE_URL = os.environ.get(
     "WEB_BANK_URL",
     "https://core-globalserver-bank.vercel.app",
 )
-DEFAULT_INTERVAL = float(os.environ.get("WEB_BANK_REFRESH_SECONDS", "3"))
 
 
 class BankApiError(RuntimeError):
@@ -147,13 +147,6 @@ class BankClient:
         return data
 
 
-def clear_screen() -> None:
-    if sys.stdout.isatty():
-        # Bersihkan layar + scrollback supaya perpindahan menu tidak menumpuk.
-        sys.stdout.write("\033[3J\033[2J\033[H")
-        sys.stdout.flush()
-
-
 def format_rupiah(value: object) -> str:
     try:
         amount = int(round(float(value)))
@@ -184,24 +177,6 @@ def make_table_lines(headers: list[str], rows: list[list[str]]) -> list[str]:
     return lines
 
 
-def draw_lines(lines: list[str], repaint: bool = False) -> None:
-    if not sys.stdout.isatty():
-        print("\n".join(lines))
-        return
-
-    if repaint:
-        # Gambar ulang di tempat (tanpa clear layar) hanya saat data berubah.
-        sys.stdout.write("\033[H")
-        for line in lines:
-            sys.stdout.write("\033[K" + line + "\n")
-        sys.stdout.write("\033[J")
-        sys.stdout.flush()
-    else:
-        for line in lines:
-            print(line)
-        sys.stdout.flush()
-
-
 def fetch_snapshot(client: BankClient, bank_names: list[str], is_s2s: bool) -> dict[str, dict]:
     results: dict[str, dict] = {}
 
@@ -222,38 +197,7 @@ def fetch_snapshot(client: BankClient, bank_names: list[str], is_s2s: bool) -> d
     return results
 
 
-def snapshot_signature(bank_names: list[str], snapshot: dict[str, dict]) -> tuple:
-    """Penanda isi data untuk mendeteksi apakah saldo benar-benar berubah."""
-    items = []
-    for bank_name in bank_names:
-        result = snapshot.get(bank_name, {})
-        if result.get("error"):
-            items.append((bank_name, "error", result.get("error")))
-            continue
-        profile = result.get("profile") or {}
-        items.append((
-            bank_name,
-            profile.get("name"),
-            profile.get("account_number"),
-            profile.get("balance"),
-        ))
-    return tuple(items)
-
-
-def profile_signature(profile: dict) -> tuple:
-    return (
-        profile.get("name"),
-        profile.get("account_number"),
-        profile.get("balance"),
-    )
-
-
-def render_table(
-    mode_label: str,
-    bank_names: list[str],
-    snapshot: dict[str, dict],
-    repaint: bool = False,
-) -> None:
+def print_table(mode_label: str, bank_names: list[str], snapshot: dict[str, dict]) -> None:
     headers = ["No", "Bank", "Pemilik", "No. Rekening", "Saldo"]
     rows: list[list[str]] = []
 
@@ -278,61 +222,30 @@ def render_table(
             format_rupiah(profile.get("balance", 0)),
         ])
 
-    lines: list[str] = [
-        "=" * 84,
-        f"  WEB BANK - {mode_label.upper()}",
-        "=" * 84,
-    ]
-    lines.extend(make_table_lines(headers, rows))
-    lines.extend([
-        "=" * 84,
-        f"  Pilih nomor bank [1-{len(bank_names)}] | Enter = refresh | m = menu utama | q = keluar",
-        "  Saldo dibaca langsung dari database web. Transfer di web akan langsung terlihat.",
-    ])
-    draw_lines(lines, repaint=repaint)
+    print()
+    print("=" * 84)
+    print(f"  WEB BANK - {mode_label.upper()}")
+    print("=" * 84)
+    for line in make_table_lines(headers, rows):
+        print(line)
+    print("=" * 84)
 
 
-def render_detail(
-    mode_label: str,
-    bank_name: str,
-    profile: dict,
-    repaint: bool = False,
-) -> None:
-    lines = [
-        "=" * 84,
-        f"  DETAIL BANK - {mode_label.upper()}",
-        "=" * 84,
-        f"  Bank          : {strip_s2s(bank_name)}",
-        f"  Pemilik       : {profile.get('name') or '-'}",
-        f"  No. Rekening  : {profile.get('account_number') or '-'}",
-        f"  Saldo         : {format_rupiah(profile.get('balance', 0))}",
-        "=" * 84,
-        "  1. Transfer ke bank lain",
-        "  2. Refresh saldo",
-        "  3. Kembali ke daftar bank",
-        "  0. Kembali ke menu utama",
-        "=" * 84,
-        "  Pilih aksi [0-3] lalu Enter | q = keluar",
-    ]
-    draw_lines(lines, repaint=repaint)
-
-
-def wait_for_input(timeout: float | None) -> str | None:
-    """Tunggu input user atau timeout, tanpa memblokir auto-sync."""
-    try:
-        import select
-
-        ready, _, _ = select.select([sys.stdin], [], [], timeout)
-        if ready:
-            line = sys.stdin.readline()
-            if line == "":
-                # stdin ditutup / EOF
-                return "q"
-            return line.strip().lower()
-        return None
-    except Exception:
-        time.sleep(timeout if timeout is not None else 0.2)
-        return None
+def print_detail(mode_label: str, bank_name: str, profile: dict) -> None:
+    print()
+    print("=" * 84)
+    print(f"  DETAIL BANK - {mode_label.upper()}")
+    print("=" * 84)
+    print(f"  Bank          : {strip_s2s(bank_name)}")
+    print(f"  Pemilik       : {profile.get('name') or '-'}")
+    print(f"  No. Rekening  : {profile.get('account_number') or '-'}")
+    print(f"  Saldo         : {format_rupiah(profile.get('balance', 0))}")
+    print("=" * 84)
+    print("  1. Transfer ke bank lain")
+    print("  2. Refresh saldo")
+    print("  3. Kembali ke daftar bank")
+    print("  0. Kembali ke menu utama")
+    print("=" * 84)
 
 
 def ask(prompt: str) -> str | None:
@@ -399,7 +312,7 @@ def transfer_flow(
     source_profile: dict,
 ) -> str:
     """Alur transfer. Return 'back', 'menu', atau 'exit'."""
-    clear_screen()
+    print()
     print("Memuat daftar rekening tujuan dari Global Server & Server to Server...")
     try:
         accounts = fetch_all_accounts(client, bank_names)
@@ -420,7 +333,6 @@ def transfer_flow(
         ask("Tekan Enter untuk kembali...")
         return "back"
 
-    clear_screen()
     headers = ["No", "Mode", "Bank", "Pemilik", "No. Rekening", "Saldo"]
     rows = []
     for index, dest in enumerate(destinations, start=1):
@@ -433,17 +345,14 @@ def transfer_flow(
             format_rupiah(dest["balance"]),
         ])
 
-    lines: list[str] = [
-        "=" * 110,
-        "  TRANSFER - PILIH BANK TUJUAN",
-        "=" * 110,
-    ]
-    lines.extend(make_table_lines(headers, rows))
-    lines.extend([
-        "=" * 110,
-        "  Pilih nomor tujuan, atau ketik langsung nomor rekening tujuan. 0 = batal.",
-    ])
-    draw_lines(lines)
+    print()
+    print("=" * 110)
+    print("  TRANSFER - PILIH BANK TUJUAN")
+    print("=" * 110)
+    for line in make_table_lines(headers, rows):
+        print(line)
+    print("=" * 110)
+    print("  Pilih nomor tujuan, atau ketik langsung nomor rekening tujuan. 0 = batal.")
 
     dest: dict | None = None
     while dest is None:
@@ -541,23 +450,22 @@ def bank_detail_loop(
     bank_name: str,
     bank_names: list[str],
     initial_profile: dict,
-    interval: float,
 ) -> str:
     """Tampilan detail bank + pilihan transfer. Return 'list', 'menu', atau 'exit'."""
     api_bank = f"{bank_name} (S2S)" if is_s2s else bank_name
+    profile = initial_profile
 
     def get_profile() -> dict:
         data = client.get_account(api_bank)
         return data.get("profile") or {}
 
-    profile = initial_profile
-    profile_sig = profile_signature(profile)
-
-    clear_screen()
-    render_detail(mode_label, bank_name, profile)
-
     while True:
-        action = wait_for_input(interval)
+        print_detail(mode_label, bank_name, profile)
+        action = ask("Pilih aksi [0-3]: ")
+        if action is None:
+            return "exit"
+        action = action.strip().lower()
+
         if action in ("0", "m", "menu", "kembali"):
             return "menu"
         if action in ("q", "exit", "quit", "keluar"):
@@ -577,31 +485,25 @@ def bank_detail_loop(
                 return "menu"
             if result == "exit":
                 return "exit"
-            clear_screen()
             try:
                 profile = get_profile()
             except Exception as exc:
                 print(f"Gagal mengambil data saldo terbaru: {exc}")
-            render_detail(mode_label, bank_name, profile)
-            profile_sig = profile_signature(profile)
+            continue
+        if action in ("2", "r", "refresh", ""):
+            try:
+                profile = get_profile()
+                print("\nSaldo berhasil di-refresh.")
+            except Exception as exc:
+                print(f"\nGagal refresh saldo: {exc}")
             continue
 
-        forced_refresh = action is not None
-        try:
-            new_profile = get_profile()
-            new_sig = profile_signature(new_profile)
-            if forced_refresh or new_sig != profile_sig:
-                render_detail(mode_label, bank_name, new_profile, repaint=True)
-                profile = new_profile
-                profile_sig = new_sig
-        except Exception:
-            # Gangguan jaringan sesaat: biarkan tampilan sebelumnya.
-            pass
+        print("Pilihan tidak valid. Masukkan 1, 2, 3, atau 0.")
 
 
 def show_menu() -> str | None:
     while True:
-        clear_screen()
+        print()
         print("=" * 84)
         print("  WEB BANK CLI - REALTIME BALANCE")
         print("=" * 84)
@@ -618,105 +520,77 @@ def show_menu() -> str | None:
         if choice in ("1", "2"):
             return choice
         print("Pilihan tidak valid. Masukkan 1, 2, atau 0.")
-        time.sleep(0.8)
 
 
-def live_mode(client: BankClient, choice: str, interval: float) -> str:
+def live_mode(client: BankClient, choice: str) -> str:
     """Tampilkan daftar bank mode terpilih. Return 'menu' atau 'exit'."""
     is_s2s = choice == "2"
     mode_label = "Server to Server" if is_s2s else "Global Server"
 
-    bank_names: list[str] | None = None
-    while bank_names is None:
-        clear_screen()
+    while True:
+        print("\nMemuat data dari web...")
         try:
             bank_names = client.get_bank_list()
+            snapshot = fetch_snapshot(client, bank_names, is_s2s)
         except Exception as exc:
-            print("=" * 84)
-            print(f"  WEB BANK - {mode_label.upper()}")
-            print("=" * 84)
-            print(f"  Gagal mengambil daftar bank dari {client.base_url}")
-            print(f"  Error: {exc}")
-            print("  Enter = coba lagi | ketik m lalu Enter = menu | ketik q = keluar")
-            action = wait_for_input(None)
-            if action in ("m", "0", "menu", "kembali", "b", "back"):
+            print(f"Gagal mengambil data dari {client.base_url}: {exc}")
+            action = ask("Enter = coba lagi | m = menu utama | q = keluar: ")
+            if action is None or action.strip().lower() in ("q", "exit", "quit", "keluar"):
+                return "exit"
+            if action.strip().lower() in ("m", "0", "menu", "kembali"):
+                return "menu"
+            continue
+
+        print_table(mode_label, bank_names, snapshot)
+
+        while True:
+            action = ask(f"Pilih nomor bank [1-{len(bank_names)}] | r = refresh | m = menu | q = keluar: ")
+            if action is None:
+                return "exit"
+            action = action.strip().lower()
+
+            if action in ("m", "0", "menu", "kembali"):
                 return "menu"
             if action in ("q", "exit", "quit", "keluar"):
                 return "exit"
-
-    clear_screen()
-    snapshot = fetch_snapshot(client, bank_names, is_s2s)
-    render_table(mode_label, bank_names, snapshot)
-    last_signature = snapshot_signature(bank_names, snapshot)
-
-    while True:
-        action = wait_for_input(interval)
-        if action in ("m", "0", "menu", "kembali", "b", "back"):
-            return "menu"
-        if action in ("q", "exit", "quit", "keluar"):
-            return "exit"
-
-        if action is not None and action.isdigit():
-            selected = int(action)
-            if 1 <= selected <= len(bank_names):
-                bank_name = bank_names[selected - 1]
-                result_data = snapshot.get(bank_name, {})
-                initial_profile = result_data.get("profile") or {}
-                detail_result = bank_detail_loop(
-                    client,
-                    mode_label,
-                    is_s2s,
-                    bank_name,
-                    bank_names,
-                    initial_profile,
-                    interval,
-                )
-                if detail_result == "menu":
-                    return "menu"
-                if detail_result == "exit":
-                    return "exit"
-                # Kembali ke daftar bank dengan data terbaru
-                clear_screen()
-                snapshot = fetch_snapshot(client, bank_names, is_s2s)
-                render_table(mode_label, bank_names, snapshot)
-                last_signature = snapshot_signature(bank_names, snapshot)
-                continue
-
-        forced_refresh = action is not None  # Enter / input lain = refresh paksa
-        new_snapshot = fetch_snapshot(client, bank_names, is_s2s)
-        new_signature = snapshot_signature(bank_names, new_snapshot)
-
-        # Auto-sync berjalan diam-diam. Layar hanya digambar ulang jika data berubah.
-        if forced_refresh or new_signature != last_signature:
-            render_table(mode_label, bank_names, new_snapshot, repaint=True)
-            last_signature = new_signature
-            snapshot = new_snapshot
+            if action in ("", "r", "refresh"):
+                break  # refresh daftar bank
+            if action.isdigit():
+                selected = int(action)
+                if 1 <= selected <= len(bank_names):
+                    bank_name = bank_names[selected - 1]
+                    result_data = snapshot.get(bank_name, {})
+                    initial_profile = result_data.get("profile") or {}
+                    detail_result = bank_detail_loop(
+                        client,
+                        mode_label,
+                        is_s2s,
+                        bank_name,
+                        bank_names,
+                        initial_profile,
+                    )
+                    if detail_result == "menu":
+                        return "menu"
+                    if detail_result == "exit":
+                        return "exit"
+                    break  # kembali ke daftar bank dengan data terbaru
+            print("Pilihan tidak valid. Masukkan nomor bank yang tersedia.")
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Tampilkan saldo bank realtime dari web bank (Global Server / Server to Server)."
+        description="Tampilkan saldo bank dan transfer dari web bank (Global Server / Server to Server)."
     )
     parser.add_argument(
         "--url",
         default=DEFAULT_BASE_URL,
         help=f"Base URL web bank (default: {DEFAULT_BASE_URL})",
     )
-    parser.add_argument(
-        "--interval",
-        type=float,
-        default=DEFAULT_INTERVAL,
-        help=f"Interval auto-sync dalam detik (default: {DEFAULT_INTERVAL:g})",
-    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-    if args.interval <= 0:
-        print("Interval harus lebih dari 0 detik.")
-        sys.exit(2)
-
     api_key = os.environ.get("WEB_BANK_API_KEY") or os.environ.get("MOBILE_API_KEY")
     client = BankClient(args.url, api_key=api_key)
 
@@ -724,23 +598,20 @@ def main() -> None:
         try:
             choice = show_menu()
         except KeyboardInterrupt:
-            clear_screen()
-            print("Terima kasih. Keluar.")
+            print("\nTerima kasih. Keluar.")
             return
 
         if choice is None:
-            clear_screen()
             print("Terima kasih. Keluar.")
             return
 
         try:
-            result = live_mode(client, choice, args.interval)
+            result = live_mode(client, choice)
         except KeyboardInterrupt:
-            # Ctrl+C saat live mode = kembali ke menu utama
+            print()
             continue
 
         if result == "exit":
-            clear_screen()
             print("Terima kasih. Keluar.")
             return
 
