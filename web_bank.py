@@ -44,6 +44,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_BASE_URL = os.environ.get(
     "WEB_BANK_URL",
@@ -193,6 +195,24 @@ def strip_s2s(bank_name: str) -> str:
     return bank_name
 
 
+def format_bank_datetime(bank_name: str) -> str:
+    """Format tanggal & jam mengikuti WibClock di web."""
+    is_deutsche = strip_s2s(bank_name).lower() == "deutsche bank"
+    tz_name = "Europe/Berlin" if is_deutsche else "Asia/Jakarta"
+    try:
+        now = datetime.now(ZoneInfo(tz_name))
+    except ZoneInfoNotFoundError:
+        offset_hours = 1 if is_deutsche else 7
+        now = datetime.now(timezone(timedelta(hours=offset_hours)))
+
+    date_part = now.strftime("%d/%m/%Y")
+    time_part = now.strftime("%H:%M:%S")
+    if is_deutsche:
+        tz_label = now.tzname() or "CET"
+        return f"Date : {date_part}, Time: {time_part} {tz_label}"
+    return f"Tanggal : {date_part}, Jam: {time_part} WIB"
+
+
 def make_table_lines(headers: list[str], rows: list[list[str]]) -> list[str]:
     widths = [len(header) for header in headers]
     for row in rows:
@@ -266,6 +286,7 @@ def print_detail(mode_label: str, bank_name: str, profile: dict) -> None:
     print()
     print("=" * 84)
     print(f"  DETAIL BANK - {mode_label.upper()}")
+    print(f"  {format_bank_datetime(bank_name)}")
     print("=" * 84)
     print(f"  Bank          : {strip_s2s(bank_name)}")
     print(f"  Pemilik       : {profile.get('name') or '-'}")
