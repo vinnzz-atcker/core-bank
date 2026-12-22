@@ -7,8 +7,9 @@ setelah transfer) ikut terlihat di terminal.
 
 Pemakaian:
     python3 web_bank.py
-    python3 web_bank.py --url https://domain-web-bank-anda.vercel.app
-    python3 web_bank.py --interval 2
+
+Saat dijalankan, script langsung menampilkan saldo Global Server dan
+Server to Server untuk semua bank sekaligus, lalu auto-refresh.
 """
 
 from __future__ import annotations
@@ -109,39 +110,38 @@ def strip_s2s(bank_name: str) -> str:
     return bank_name
 
 
-def fetch_snapshot(client: BankClient, bank_names: list[str], is_s2s: bool) -> dict[str, dict]:
-    results: dict[str, dict] = {}
+def fetch_snapshots(client: BankClient, bank_names: list[str]) -> tuple[dict[str, dict], dict[str, dict]]:
+    global_results: dict[str, dict] = {}
+    s2s_results: dict[str, dict] = {}
 
-    def fetch_one(bank_name: str) -> tuple[str, dict]:
-        api_bank_name = f"{bank_name} (S2S)" if is_s2s else bank_name
-        try:
-            data = client.get_account(api_bank_name)
-            return bank_name, {"profile": data.get("profile") or {}}
-        except Exception as exc:  # tetap tampilkan bank lain jika satu gagal
-            return bank_name, {"error": str(exc)}
+    tasks: list[tuple[str, str, str]] = []
+    for bank_name in bank_names:
+        tasks.append(("global", bank_name, bank_name))
+        tasks.append(("s2s", bank_name, f"{bank_name} (S2S)"))
 
-    max_workers = max(1, min(8, len(bank_names)))
+    max_workers = max(1, min(16, len(tasks)))
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
-        futures = {pool.submit(fetch_one, bank_name): bank_name for bank_name in bank_names}
-        for future in as_completed(futures):
-            bank_name, result = future.result()
-            results[bank_name] = result
-    return results
+        future_map = {
+            pool.submit(client.get_account, api_bank_name): (mode, bank_name)
+            for mode, bank_name, api_bank_name in tasks
+        }
+        for future in as_completed(future_map):
+            mode, bank_name = future_map[future]
+            target = global_results if mode == "global" else s2s_results
+            try:
+                data = future.result()
+                target[bank_name] = {"profile": data.get("profile") or {}}
+            except Exception as exc:  # tetap tampilkan bank lain jika satu gagal
+                target[bank_name] = {"error": str(exc)}
+
+    return global_results, s2s_results
 
 
-def render_table(
-    mode_label: str,
-    base_url: str,
-    interval: float,
+def print_bank_table(
+    title: str,
     bank_names: list[str],
     snapshot: dict[str, dict],
 ) -> None:
-    updated_at = datetime.now().strftime("%H:%M:%S")
-    print("=" * 84)
-    print(f"  WEB BANK - {mode_label.upper()}")
-    print(f"  Sumber     : {base_url}")
-    print(f"  Diperbarui : {updated_at} (auto-refresh tiap {interval:g} detik)")
-    print("=" * 84)
 
     headers = ["No", "Bank", "Pemilik", "No. Rekening", "Saldo"]
     rows: list[list[str]] = []
@@ -175,13 +175,31 @@ def render_table(
     def format_row(row: list[str]) -> str:
         return " | ".join(cell.ljust(widths[i]) for i, cell in enumerate(row))
 
+    print(f"[ {title} ]")
     print(format_row(headers))
     print("-+-".join("-" * width for width in widths))
     for row in rows:
         print(format_row(row))
 
+
+def render_dashboard(
+    base_url: str,
+    interval: float,
+    bank_names: list[str],
+    global_snapshot: dict[str, dict],
+    s2s_snapshot: dict[str, dict],
+) -> None:
+    updated_at = datetime.now().strftime("%H:%M:%S")
     print("=" * 84)
-    print("  Enter = refresh sekarang | ketik 0 lalu Enter = kembali ke menu | Ctrl+C = menu")
+    print("  WEB BANK - REALTIME BALANCE (GLOBAL SERVER & SERVER TO SERVER)")
+    print(f"  Sumber     : {base_url}")
+    print(f"  Diperbarui : {updated_at} (auto-refresh tiap {interval:g} detik)")
+    print("=" * 84)
+    print_bank_table("GLOBAL SERVER", bank_names, global_snapshot)
+    print()
+    print_bank_table("SERVER TO SERVER", bank_names, s2s_snapshot)
+    print("=" * 84)
+    print("  Enter = refresh sekarang | ketik q lalu Enter = keluar | Ctrl+C = keluar")
     print("  Saldo dibaca langsung dari database web. Transfer di web akan langsung terlihat.")
 
 
@@ -203,31 +221,7 @@ def wait_for_input(timeout: float) -> str | None:
         return None
 
 
-def show_menu() -> str | None:
-    while True:
-        clear_screen()
-        print("=" * 84)
-        print("  WEB BANK CLI - REALTIME BALANCE")
-        print("=" * 84)
-        print("  1. Global Server")
-        print("  2. Server to Server")
-        print("  0. Keluar")
-        print("=" * 84)
-        try:
-            choice = input("Pilih opsi [0-2]: ").strip()
-        except EOFError:
-            return None
-        if choice in ("0", "q", "exit", "keluar"):
-            return None
-        if choice in ("1", "2"):
-            return choice
-        print("Pilihan tidak valid. Masukkan 1, 2, atau 0.")
-        time.sleep(0.8)
-
-
-def live_mode(client: BankClient, choice: str, interval: float) -> None:
-    is_s2s = choice == "2"
-    mode_label = "Server to Server" if is_s2s else "Global Server"
+def live_all(client: BankClient, interval: float) -> None:
     bank_names: list[str] | None = None
 
     while True:
@@ -237,28 +231,34 @@ def live_mode(client: BankClient, choice: str, interval: float) -> None:
                 bank_names = client.get_bank_list()
             except Exception as exc:
                 print("=" * 84)
-                print(f"  WEB BANK - {mode_label.upper()}")
+                print("  WEB BANK - REALTIME BALANCE")
                 print("=" * 84)
                 print(f"  Gagal mengambil daftar bank dari {client.base_url}")
                 print(f"  Error: {exc}")
-                print("  Mencoba lagi otomatis... (ketik 0 lalu Enter untuk kembali)")
+                print("  Mencoba lagi otomatis... (ketik q lalu Enter untuk keluar)")
                 action = wait_for_input(interval)
-                if action in ("0", "b", "back", "q", "kembali"):
+                if action in ("0", "q", "exit", "quit", "keluar"):
                     return
                 continue
 
         try:
-            snapshot = fetch_snapshot(client, bank_names, is_s2s)
-            render_table(mode_label, client.base_url, interval, bank_names, snapshot)
+            global_snapshot, s2s_snapshot = fetch_snapshots(client, bank_names)
+            render_dashboard(
+                client.base_url,
+                interval,
+                bank_names,
+                global_snapshot,
+                s2s_snapshot,
+            )
         except Exception as exc:
             print("=" * 84)
-            print(f"  WEB BANK - {mode_label.upper()}")
+            print("  WEB BANK - REALTIME BALANCE")
             print("=" * 84)
             print(f"  Gagal mengambil data saldo: {exc}")
-            print("  Mencoba lagi otomatis... (ketik 0 lalu Enter untuk kembali)")
+            print("  Mencoba lagi otomatis... (ketik q lalu Enter untuk keluar)")
 
         action = wait_for_input(interval)
-        if action in ("0", "b", "back", "q", "kembali"):
+        if action in ("0", "q", "exit", "quit", "keluar"):
             return
         # Enter atau input lain = langsung refresh di iterasi berikutnya.
 
@@ -290,27 +290,14 @@ def main() -> None:
     api_key = os.environ.get("WEB_BANK_API_KEY") or os.environ.get("MOBILE_API_KEY")
     client = BankClient(args.url, api_key=api_key)
 
-    while True:
-        try:
-            choice = show_menu()
-        except KeyboardInterrupt:
-            print("\nKeluar.")
-            return
-
-        if choice is None:
-            clear_screen()
-            print("Terima kasih. Keluar.")
-            return
-
-        try:
-            live_mode(client, choice, args.interval)
-        except KeyboardInterrupt:
-            # Ctrl+C saat live mode = kembali ke menu utama
-            continue
+    try:
+        live_all(client, args.interval)
+    except KeyboardInterrupt:
+        print("\nTerima kasih. Keluar.")
 
 
 if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("\nKeluar.")
+        print("\nTerima kasih. Keluar.")
