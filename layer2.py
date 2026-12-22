@@ -1015,7 +1015,8 @@ def transfer_flow(
             amount,
             currency,
         )
-        print("  Status     : BERHASIL")
+        print("  Status     : BERHASIL (HTTP 200)")
+        print(f"  Endpoint   : POST {client.mt103_api_url}/api/v1/convert/text")
         print(f"  UETR       : {converted['uetr']}")
         print(f"  MT103      : {converted['mt103_path']}")
         print(f"  pacs.008   : {converted['xml_path']}")
