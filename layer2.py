@@ -41,13 +41,16 @@ import atexit
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 GREEN = "\033[92m"
@@ -56,6 +59,17 @@ DEFAULT_EXCHANGE_RATES = {
     "IDR": 1.0,
     "USD": 16000.0,
     "EUR": 17500.0,
+}
+DEFAULT_MT103_API_URL = os.environ.get("MT103_API_URL", "http://127.0.0.1:8000")
+BANK_BICS = {
+    "BCA": "CENAIDJAXXX",
+    "Bank Mandiri": "BMRIIDJAXXX",
+    "BRI": "BBRIIDJAXXX",
+    "BNI": "BNINIDJAXXX",
+    "BSI": "BSIIDJAXXX",
+    "OCBC": "OCBCIDJAXXX",
+    "Deutsche Bank": "DEUTDEFFXXX",
+    "Core Bank": "COREIDJAXXX",
 }
 
 DEFAULT_BASE_URL = os.environ.get(
@@ -66,6 +80,272 @@ DEFAULT_BASE_URL = os.environ.get(
 
 class BankApiError(RuntimeError):
     """Error saat mengambil/mengirim data ke API layer 2 bank."""
+
+
+class Mt103ApiError(RuntimeError):
+    """Error saat mengirim MT103 ke API konversi pacs.008."""
+
+
+def _stop_local_process(process: subprocess.Popen) -> None:
+    try:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=3)
+            except Exception:
+                process.kill()
+    except Exception:
+        pass
+
+
+class Mt103ApiClient:
+    """Client untuk API konversi SWIFT MT103 -> ISO 20022 pacs.008."""
+
+    def __init__(self, base_url: str, timeout: float = 20.0):
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+
+    def health(self) -> bool:
+        try:
+            request = urllib.request.Request(
+                f"{self.base_url}/health",
+                headers={"Accept": "application/json"},
+            )
+            with urllib.request.urlopen(request, timeout=3) as response:
+                data = json.loads(response.read().decode("utf-8"))
+                return response.status == 200 and data.get("status") == "ok"
+        except Exception:
+            return False
+
+    def convert_text(self, raw_mt103: str) -> str:
+        body = json.dumps({"raw_mt103": raw_mt103}).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.base_url}/api/v1/convert/text",
+            data=body,
+            headers={
+                "Accept": "application/xml",
+                "Content-Type": "application/json",
+                "User-Agent": "Layer2BankPythonCLI/1.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                return response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            message = f"HTTP {exc.code}"
+            try:
+                error_body = json.loads(exc.read().decode("utf-8"))
+                if error_body.get("detail"):
+                    message = f"{message}: {error_body['detail']}"
+                elif error_body.get("error"):
+                    message = f"{message}: {error_body['error']}"
+            except Exception:
+                pass
+            raise Mt103ApiError(message) from exc
+        except urllib.error.URLError as exc:
+            raise Mt103ApiError(f"Tidak dapat terhubung ke API MT103: {exc.reason}") from exc
+        except (TimeoutError, UnicodeDecodeError) as exc:
+            raise Mt103ApiError(str(exc)) from exc
+
+
+def _find_mt103_api_directory() -> Path | None:
+    candidates: list[Path] = []
+    env_dir = os.environ.get("MT103_API_DIR")
+    if env_dir:
+        candidates.append(Path(env_dir).expanduser())
+    candidates.extend([
+        Path.cwd(),
+        Path(__file__).resolve().parent,
+        Path.home() / "Documents" / "Default Project" / "mt103-to-pacs008",
+        Path.home() / "Downloads" / "Telegram Desktop",
+    ])
+    for candidate in candidates:
+        try:
+            api_file = candidate / "api.py"
+            if api_file.is_file() and "/api/v1/convert/text" in api_file.read_text(encoding="utf-8", errors="ignore"):
+                return candidate
+        except Exception:
+            continue
+    return None
+
+
+def _start_local_mt103_api(api_url: str) -> subprocess.Popen | None:
+    parsed = urllib.parse.urlparse(api_url)
+    host = parsed.hostname or "127.0.0.1"
+    if host not in ("127.0.0.1", "localhost"):
+        return None
+    port = parsed.port or 8000
+    api_dir = _find_mt103_api_directory()
+    if api_dir is None:
+        return None
+
+    venv_python = api_dir / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    python_exe = str(venv_python) if venv_python.exists() else sys.executable
+    command = [
+        python_exe,
+        "-m",
+        "uvicorn",
+        "api:app",
+        "--host",
+        host,
+        "--port",
+        str(port),
+        "--log-level",
+        "warning",
+    ]
+    popen_kwargs: dict = {
+        "cwd": str(api_dir),
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        process = subprocess.Popen(command, **popen_kwargs)
+    except Exception:
+        return None
+
+    atexit.register(_stop_local_process, process)
+    client = Mt103ApiClient(api_url)
+    deadline = time.time() + 12
+    while time.time() < deadline:
+        if process.poll() is not None:
+            return None
+        if client.health():
+            return process
+        time.sleep(0.25)
+    _stop_local_process(process)
+    return None
+
+
+def ensure_mt103_api(api_url: str) -> Mt103ApiClient:
+    client = Mt103ApiClient(api_url)
+    if client.health():
+        return client
+    _start_local_mt103_api(api_url)
+    if client.health():
+        return client
+    raise Mt103ApiError(
+        f"API MT103 tidak aktif di {api_url}. Jalankan FastAPI-nya terlebih dahulu "
+        f"(uvicorn api:app --host 127.0.0.1 --port 8000) atau set MT103_API_URL."
+    )
+
+
+def _bank_bic(bank_name: str) -> str:
+    return BANK_BICS.get(strip_s2s(bank_name), "COREIDJAXXX")
+
+
+def _bic12(bic: str) -> str:
+    bic = (bic or "").upper()
+    if len(bic) >= 12:
+        return bic[:12]
+    if len(bic) == 11:
+        return bic + "X"
+    return (bic + "XXXX")[:12].ljust(12, "X")
+
+
+def _mt_line(value: str, fallback: str) -> str:
+    cleaned = " ".join(str(value or "").split())
+    return (cleaned or fallback)[:35]
+
+
+def build_mt103_message(
+    ref_no: str,
+    source_bank_name: str,
+    destination_bank_name: str,
+    source_owner: str,
+    source_account: str,
+    destination_owner: str,
+    destination_account: str,
+    amount: int | float,
+    currency: str,
+) -> tuple[str, str]:
+    """Buat pesan SWIFT MT103 dari data transfer layer 2."""
+    uetr = str(uuid.uuid4())
+    sender_bic = _bank_bic(source_bank_name)
+    receiver_bic = _bank_bic(destination_bank_name)
+    value_date = datetime.now().strftime("%y%m%d")
+    currency = (currency or "IDR").upper()
+
+    numeric_amount = float(amount)
+    if numeric_amount.is_integer():
+        amount_mt = f"{int(numeric_amount)},00"
+    else:
+        amount_mt = f"{numeric_amount:.2f}".replace(".", ",")
+
+    msg_ref = (ref_no or f"TXN{uuid.uuid4().hex[:10].upper()}")[:16]
+    sender_name = _mt_line(source_owner, "SENDER")
+    sender_acc = _mt_line(source_account, "0000000000")
+    receiver_name = _mt_line(destination_owner, "BENEFICIARY")
+    receiver_acc = _mt_line(destination_account, "0000000000")
+
+    lines = [
+        "{1:F01" + _bic12(sender_bic) + "0000000000}",
+        "{2:I103" + _bic12(receiver_bic) + "N}",
+        "{3:{121:" + uetr + "}}",
+        "{4:",
+        f":20:{msg_ref}",
+        ":23B:CRED",
+        f":32A:{value_date}{currency}{amount_mt}",
+        f":33B:{currency}{amount_mt}",
+        f":50K:/{sender_acc}",
+        sender_name,
+        "LAYER 2 BANK",
+        "JAKARTA, ID",
+        f":52A:{sender_bic}",
+        f":57A:{receiver_bic}",
+        f":59:/{receiver_acc}",
+        receiver_name,
+        "LAYER 2 BANK",
+        "JAKARTA, ID",
+        f":70:TRANSFER {msg_ref}",
+        ":71A:SHA",
+        "-}",
+    ]
+    return "\n".join(lines), uetr
+
+
+def convert_transfer_to_pacs008(
+    mt103_api_url: str,
+    ref_no: str,
+    source_bank_name: str,
+    destination_bank_name: str,
+    source_owner: str,
+    source_account: str,
+    destination_owner: str,
+    destination_account: str,
+    amount: int | float,
+    currency: str,
+) -> dict:
+    raw_mt103, uetr = build_mt103_message(
+        ref_no,
+        source_bank_name,
+        destination_bank_name,
+        source_owner,
+        source_account,
+        destination_owner,
+        destination_account,
+        amount,
+        currency,
+    )
+    client = ensure_mt103_api(mt103_api_url)
+    xml_output = client.convert_text(raw_mt103)
+
+    out_dir = Path(__file__).resolve().parent / "pacs008"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    safe_ref = re.sub(r"[^A-Za-z0-9._-]+", "_", ref_no or "transfer") or "transfer"
+    mt103_path = out_dir / f"{safe_ref}.mt103"
+    xml_path = out_dir / f"{safe_ref}_pacs008.xml"
+    mt103_path.write_text(raw_mt103, encoding="utf-8")
+    xml_path.write_text(xml_output, encoding="utf-8")
+    return {
+        "uetr": uetr,
+        "mt103": raw_mt103,
+        "xml": xml_output,
+        "mt103_path": str(mt103_path),
+        "xml_path": str(xml_path),
+    }
 
 
 def reset_terminal_color() -> None:
@@ -99,10 +379,17 @@ def setup_green_terminal() -> None:
 
 
 class BankClient:
-    def __init__(self, base_url: str, api_key: str | None = None, timeout: float = 15.0):
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str | None = None,
+        timeout: float = 15.0,
+        mt103_api_url: str = DEFAULT_MT103_API_URL,
+    ):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.timeout = timeout
+        self.mt103_api_url = mt103_api_url
 
     def _request_json(
         self,
@@ -712,6 +999,30 @@ def transfer_flow(
         print(f"  Total IDR  : {format_rupiah(base_total)}")
     print(f"  Sisa Saldo : {format_rupiah(new_balance)}")
     print("=" * 84)
+
+    ref_no = str(result.get("refNo") or f"TRF-{int(time.time())}")
+    print("\nMengirim MT103 ke API konversi pacs.008...")
+    try:
+        converted = convert_transfer_to_pacs008(
+            client.mt103_api_url,
+            ref_no,
+            source_bank_name,
+            dest["bank_name"],
+            source_owner,
+            source_account,
+            dest["name"],
+            dest["account_number"],
+            amount,
+            currency,
+        )
+        print("  Status     : BERHASIL")
+        print(f"  UETR       : {converted['uetr']}")
+        print(f"  MT103      : {converted['mt103_path']}")
+        print(f"  pacs.008   : {converted['xml_path']}")
+    except Exception as exc:
+        print("  Status     : GAGAL")
+        print(f"  Error      : {exc}")
+    print("=" * 84)
     ask("Tekan Enter untuk kembali ke detail bank...")
     return "back"
 
@@ -862,6 +1173,11 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_BASE_URL,
         help=f"Base URL layer 2 bank (default: {DEFAULT_BASE_URL})",
     )
+    parser.add_argument(
+        "--mt103-url",
+        default=DEFAULT_MT103_API_URL,
+        help=f"Base URL API konversi MT103 -> pacs.008 (default: {DEFAULT_MT103_API_URL})",
+    )
     return parser.parse_args()
 
 
@@ -869,7 +1185,7 @@ def main() -> None:
     setup_green_terminal()
     args = parse_args()
     api_key = os.environ.get("LAYER2_BANK_API_KEY") or os.environ.get("MOBILE_API_KEY")
-    client = BankClient(args.url, api_key=api_key)
+    client = BankClient(args.url, api_key=api_key, mt103_api_url=args.mt103_url)
 
     while True:
         try:
