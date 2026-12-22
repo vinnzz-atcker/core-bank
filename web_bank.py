@@ -16,11 +16,20 @@ Menu utama:
 Di daftar bank:
     - Ketik nomor bank lalu Enter untuk melihat saldo & menu transfer
     - Enter / r = refresh data dari web
-    - m = kembali ke menu utama
+    - 0 / b = kembali ke menu utama
+    - q = keluar
+
+Di detail bank:
+    - 1 = transfer
+    - 2 = refresh saldo
+    - 3 / b = kembali ke daftar bank
+    - 4 = inquiry / riwayat transaksi
+    - 0 = kembali ke menu utama
     - q = keluar
 
 Transfer bisa dilakukan ke norek yang tertera di Global Server maupun
 Server to Server (pilih nomor tujuan atau ketik langsung norek tujuan).
+Semua prompt transfer punya opsi batal 0/b.
 """
 
 from __future__ import annotations
@@ -120,6 +129,12 @@ class BankClient:
             raise BankApiError(str(data.get("error") or "Gagal mengambil data rekening"))
         return data
 
+    def get_history(self, bank_name: str) -> list[dict]:
+        data = self._get_json("/api/mobile/history", {"bank": bank_name})
+        if not data.get("success"):
+            raise BankApiError(str(data.get("error") or "Gagal mengambil riwayat transaksi"))
+        return data.get("transactions") or []
+
     def transfer(
         self,
         source_bank: str,
@@ -154,6 +169,22 @@ def format_rupiah(value: object) -> str:
         amount = 0
     sign = "-" if amount < 0 else ""
     return f"{sign}Rp. {abs(amount):,}".replace(",", ".")
+
+
+def format_amount(value: object, currency: str = "IDR") -> str:
+    currency = (currency or "IDR").upper()
+    if currency == "IDR":
+        return format_rupiah(value)
+    try:
+        amount = float(value or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    symbol = {"USD": "$", "EUR": "€"}.get(currency, f"{currency} ")
+    if amount.is_integer():
+        number_text = f"{int(amount):,}"
+    else:
+        number_text = f"{amount:,.2f}"
+    return f"{symbol}{number_text} {currency}"
 
 
 def strip_s2s(bank_name: str) -> str:
@@ -244,8 +275,60 @@ def print_detail(mode_label: str, bank_name: str, profile: dict) -> None:
     print("  1. Transfer ke bank lain")
     print("  2. Refresh saldo")
     print("  3. Kembali ke daftar bank")
+    print("  4. Inquiry / Riwayat transaksi")
     print("  0. Kembali ke menu utama")
     print("=" * 84)
+
+
+def show_history(client: BankClient, mode_label: str, bank_name: str, api_bank: str) -> None:
+    print()
+    print("Memuat riwayat transaksi...")
+    try:
+        transactions = client.get_history(api_bank)
+    except Exception as exc:
+        print(f"Gagal mengambil riwayat transaksi: {exc}")
+        ask("Tekan Enter untuk kembali...")
+        return
+
+    print()
+    print("=" * 120)
+    print(f"  INQUIRY DATA - RIWAYAT TRANSAKSI {strip_s2s(bank_name).upper()} ({mode_label.upper()})")
+    print("=" * 120)
+    if not transactions:
+        print("  Belum ada riwayat transaksi.")
+        print("=" * 120)
+        ask("Tekan Enter untuk kembali...")
+        return
+
+    headers = ["No", "Tanggal", "Ref No", "Jenis", "Tujuan", "Nominal", "Total"]
+    rows: list[list[str]] = []
+    for index, tx in enumerate(transactions, start=1):
+        currency = str(tx.get("currency") or "IDR").upper()
+        amount = tx.get("displayAmount")
+        if amount is None:
+            amount = tx.get("amount", 0)
+        total = tx.get("displayTotal")
+        if total is None:
+            total = tx.get("total", 0)
+        dest_bank = str(tx.get("destinationBank") or "-")
+        dest_name = str(tx.get("destinationName") or tx.get("destination") or "-")
+        date = str(tx.get("date") or tx.get("createdAt") or "-")
+        ref = str(tx.get("refNo") or tx.get("id") or "-")
+        kind = "Remittance" if tx.get("type") == "remittance" else "Transfer"
+        rows.append([
+            str(index),
+            date,
+            ref,
+            kind,
+            f"{dest_bank} ({dest_name})",
+            format_amount(amount, currency),
+            format_amount(total, currency),
+        ])
+
+    for line in make_table_lines(headers, rows):
+        print(line)
+    print("=" * 120)
+    ask("Tekan Enter untuk kembali...")
 
 
 def ask(prompt: str) -> str | None:
@@ -352,15 +435,15 @@ def transfer_flow(
     for line in make_table_lines(headers, rows):
         print(line)
     print("=" * 110)
-    print("  Pilih nomor tujuan, atau ketik langsung nomor rekening tujuan. 0 = batal.")
+    print("  Pilih nomor tujuan, atau ketik langsung nomor rekening tujuan. 0/b = batal.")
 
     dest: dict | None = None
     while dest is None:
-        raw_choice = ask("Pilih tujuan: ")
+        raw_choice = ask("Pilih tujuan (0/b = batal): ")
         if raw_choice is None:
             return "exit"
         raw_choice = raw_choice.strip()
-        if raw_choice in ("", "0", "b", "back"):
+        if raw_choice in ("", "0", "b", "back", "batal"):
             return "back"
         dest, error = resolve_destination(raw_choice, destinations)
         if error:
@@ -378,17 +461,45 @@ def transfer_flow(
 
     amount: int | None = None
     while amount is None:
-        raw_amount = ask("Nominal transfer (IDR): ")
+        raw_amount = ask("Nominal transfer (IDR, contoh 100000 / 100.000 / Rp 100.000) [0/b = batal]: ")
         if raw_amount is None:
             return "exit"
         raw_amount = raw_amount.strip()
-        if raw_amount in ("", "0", "b", "back"):
+        if raw_amount in ("", "0", "b", "back", "batal"):
             return "back"
+        if raw_amount.startswith("-"):
+            print("  Nominal tidak valid. Masukkan angka lebih dari 0.")
+            continue
         digits = re.sub(r"\D", "", raw_amount)
         if not digits or int(digits) <= 0:
             print("  Nominal tidak valid. Masukkan angka lebih dari 0.")
             continue
         amount = int(digits)
+
+    print("\nMengecek saldo sumber...")
+    try:
+        latest_data = client.get_account(source_api_bank)
+        source_profile = latest_data.get("profile") or {}
+        source_owner = str(source_profile.get("name") or "-")
+        source_account = str(source_profile.get("account_number") or "-")
+        source_balance = int(round(float(source_profile.get("balance") or 0)))
+    except Exception as exc:
+        print(f"Gagal mengecek saldo sumber: {exc}")
+        ask("Tekan Enter untuk kembali...")
+        return "back"
+
+    if amount > source_balance:
+        print()
+        print("=" * 84)
+        print("  SALDO TIDAK CUKUP")
+        print("=" * 84)
+        print(f"  Bank       : {source_mode_label} - {strip_s2s(source_bank_name)}")
+        print(f"  Saldo      : {format_rupiah(source_balance)}")
+        print(f"  Transfer   : {format_rupiah(amount)}")
+        print(f"  Kurang     : {format_rupiah(amount - source_balance)}")
+        print("=" * 84)
+        ask("Tekan Enter untuk kembali...")
+        return "back"
 
     print()
     print("=" * 84)
@@ -399,12 +510,18 @@ def transfer_flow(
     print(f"  Nominal    : {format_rupiah(amount)}")
     print(f"  Biaya      : {format_rupiah(0)}")
     print(f"  Total      : {format_rupiah(amount)}")
+    print(f"  Saldo      : {format_rupiah(source_balance)}")
     print("=" * 84)
-    confirm = ask("Lanjutkan transfer? (y/n): ")
-    if confirm is None:
-        return "exit"
-    if confirm.strip().lower() not in ("y", "ya", "yes"):
-        return "back"
+    while True:
+        confirm = ask("Lanjutkan transfer? (y/n) [0/b = batal]: ")
+        if confirm is None:
+            return "exit"
+        answer = confirm.strip().lower()
+        if answer in ("y", "ya", "yes"):
+            break
+        if answer in ("n", "no", "tidak", "0", "b", "back", "batal"):
+            return "back"
+        print("  Jawaban tidak valid. Masukkan y atau n (0/b = batal).")
 
     print("\nMemproses transfer...")
     try:
@@ -461,7 +578,7 @@ def bank_detail_loop(
 
     while True:
         print_detail(mode_label, bank_name, profile)
-        action = ask("Pilih aksi [0-3]: ")
+        action = ask("Pilih aksi [0-4] (b = daftar bank, q = keluar): ")
         if action is None:
             return "exit"
         action = action.strip().lower()
@@ -472,6 +589,9 @@ def bank_detail_loop(
             return "exit"
         if action in ("3", "b", "back"):
             return "list"
+        if action in ("4", "h", "history", "inquiry", "riwayat"):
+            show_history(client, mode_label, bank_name, api_bank)
+            continue
         if action in ("1", "t", "transfer"):
             result = transfer_flow(
                 client,
@@ -498,7 +618,7 @@ def bank_detail_loop(
                 print(f"\nGagal refresh saldo: {exc}")
             continue
 
-        print("Pilihan tidak valid. Masukkan 1, 2, 3, atau 0.")
+        print("Pilihan tidak valid. Masukkan 1, 2, 3, 4, atau 0.")
 
 
 def show_menu() -> str | None:
@@ -534,22 +654,22 @@ def live_mode(client: BankClient, choice: str) -> str:
             snapshot = fetch_snapshot(client, bank_names, is_s2s)
         except Exception as exc:
             print(f"Gagal mengambil data dari {client.base_url}: {exc}")
-            action = ask("Enter = coba lagi | m = menu utama | q = keluar: ")
+            action = ask("Enter = coba lagi | 0/b = menu utama | q = keluar: ")
             if action is None or action.strip().lower() in ("q", "exit", "quit", "keluar"):
                 return "exit"
-            if action.strip().lower() in ("m", "0", "menu", "kembali"):
+            if action.strip().lower() in ("m", "b", "0", "menu", "kembali", "back"):
                 return "menu"
             continue
 
         print_table(mode_label, bank_names, snapshot)
 
         while True:
-            action = ask(f"Pilih nomor bank [1-{len(bank_names)}] | r = refresh | m = menu | q = keluar: ")
+            action = ask(f"Pilih nomor bank [1-{len(bank_names)}] | r = refresh | 0/b = menu utama | q = keluar: ")
             if action is None:
                 return "exit"
             action = action.strip().lower()
 
-            if action in ("m", "0", "menu", "kembali"):
+            if action in ("m", "b", "0", "menu", "kembali", "back"):
                 return "menu"
             if action in ("q", "exit", "quit", "keluar"):
                 return "exit"
