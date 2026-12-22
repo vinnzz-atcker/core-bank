@@ -508,6 +508,7 @@ class BankClient:
             "type": "transfer",
             "senderName": sender_name,
             "senderAccount": sender_account,
+            "skipMt103Conversion": True,
         })
         if not data.get("success"):
             raise BankApiError(str(data.get("error") or "Transfer gagal"))

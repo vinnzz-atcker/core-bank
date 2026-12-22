@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { fetchLiveExchangeRates, toIdr, type CurrencyCode } from '@/lib/currency';
 import { formatTransactionDate } from '@/lib/bankLocale';
+import { sendMt103Conversion } from '@/lib/mt103';
 import {
   getDb,
   getBalanceDb,
@@ -169,6 +170,23 @@ export async function transferFunds(formData: FormData) {
 
   if (!res.success) {
     return { success: false, error: res.error || 'Transfer failed' };
+  }
+
+  try {
+    const senderProfile = await getBankProfileDb(session.account_number, sourceBank);
+    await sendMt103Conversion({
+      refNo,
+      sourceBank,
+      destinationBank,
+      senderName: senderName || senderProfile?.name || '',
+      senderAccount: senderAccount || senderProfile?.account_number || '',
+      destinationName,
+      destinationAccount: destination,
+      amount: Number.isFinite(displayAmount) ? displayAmount : baseAmount,
+      currency,
+    });
+  } catch (err) {
+    console.error('[MT103] Unable to send conversion request:', err);
   }
 
   revalidatePath('/dashboard');

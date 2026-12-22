@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { processTransferDb, getBankProfileDb, normalizeBankName } from '@/lib/db';
 import { fetchLiveExchangeRates, toIdr, type CurrencyCode } from '@/lib/currency';
 import { formatTransactionDate } from '@/lib/bankLocale';
+import { sendMt103Conversion } from '@/lib/mt103';
 import {
   checkMobileAuth,
   mobileJson,
@@ -73,6 +74,24 @@ export async function POST(req: NextRequest) {
 
     if (!res.success) {
       return mobileJson({ success: false, error: res.error || 'Transfer gagal' }, 400);
+    }
+
+    if (!body?.skipMt103Conversion) {
+      try {
+        await sendMt103Conversion({
+          refNo,
+          sourceBank,
+          destinationBank,
+          senderName: String(body?.senderName || senderProfile?.name || ''),
+          senderAccount: String(body?.senderAccount || senderProfile?.account_number || ''),
+          destinationName,
+          destinationAccount: destination,
+          amount: rawAmount,
+          currency,
+        });
+      } catch (err) {
+        console.error('[MT103] Unable to send conversion request:', err);
+      }
     }
 
     return mobileJson({
