@@ -29,6 +29,8 @@ Di detail bank:
 
 Transfer bisa dilakukan ke norek yang tertera di Global Server maupun
 Server to Server (pilih nomor tujuan atau ketik langsung norek tujuan).
+Mata uang transfer bisa dipilih IDR/USD/EUR mengikuti kurs live web, dan
+riwayat transaksi ditampilkan sesuai mata uang transaksinya.
 Semua prompt transfer punya opsi batal 0/b.
 """
 
@@ -50,6 +52,11 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 GREEN = "\033[92m"
 RESET_COLOR = "\033[0m"
+DEFAULT_EXCHANGE_RATES = {
+    "IDR": 1.0,
+    "USD": 16000.0,
+    "EUR": 17500.0,
+}
 
 DEFAULT_BASE_URL = os.environ.get(
     "WEB_BANK_URL",
@@ -171,6 +178,26 @@ class BankClient:
             raise BankApiError(str(data.get("error") or "Gagal mengambil riwayat transaksi"))
         return data.get("transactions") or []
 
+    def get_rates(self) -> dict[str, float]:
+        """Ambil kurs live yang sama dengan yang dipakai web."""
+        rates = dict(DEFAULT_EXCHANGE_RATES)
+        try:
+            data = self._get_json("/api/mobile/account", {"bank": "BCA"})
+            raw_rates = data.get("rates") or {}
+            parsed: dict[str, float] = {}
+            for code in ("IDR", "USD", "EUR"):
+                try:
+                    value = float(raw_rates.get(code))
+                except (TypeError, ValueError):
+                    value = 0.0
+                if value > 0:
+                    parsed[code] = value
+            if all(code in parsed for code in ("IDR", "USD", "EUR")):
+                rates = parsed
+        except Exception:
+            pass
+        return rates
+
     def transfer(
         self,
         source_bank: str,
@@ -180,6 +207,8 @@ class BankClient:
         amount: int,
         sender_name: str,
         sender_account: str,
+        currency: str = "IDR",
+        admin_fee: int = 0,
     ) -> dict:
         data = self.post_json("/api/mobile/transfer", {
             "sourceBank": source_bank,
@@ -187,8 +216,8 @@ class BankClient:
             "destination": destination_account,
             "destinationName": destination_name,
             "amount": amount,
-            "adminFee": 0,
-            "currency": "IDR",
+            "adminFee": admin_fee,
+            "currency": currency.upper(),
             "type": "transfer",
             "senderName": sender_name,
             "senderAccount": sender_account,
@@ -207,20 +236,37 @@ def format_rupiah(value: object) -> str:
     return f"{sign}Rp. {abs(amount):,}".replace(",", ".")
 
 
-def format_amount(value: object, currency: str = "IDR") -> str:
+def format_currency_amount(
+    value: object,
+    currency: str = "IDR",
+    bank_name: str | None = None,
+) -> str:
+    """Format nominal sesuai formatCurrencyAmount di web."""
     currency = (currency or "IDR").upper()
-    if currency == "IDR":
-        return format_rupiah(value)
     try:
         amount = float(value or 0)
     except (TypeError, ValueError):
         amount = 0.0
-    symbol = {"USD": "$", "EUR": "€"}.get(currency, f"{currency} ")
     if amount.is_integer():
-        number_text = f"{int(amount):,}"
+        number_text = f"{abs(int(amount)):,}"
     else:
-        number_text = f"{amount:,.2f}"
+        number_text = f"{abs(amount):,.2f}"
+    if amount < 0:
+        number_text = f"-{number_text}"
+
+    is_deutsche = strip_s2s(bank_name or "").lower() == "deutsche bank"
+    if not is_deutsche:
+        # id-ID: ribuan pakai titik, desimal pakai koma
+        number_text = number_text.replace(",", "_").replace(".", ",").replace("_", ".")
+
+    if currency == "IDR":
+        return f"Rp. {number_text} {currency}"
+    symbol = {"USD": "$", "EUR": "€"}.get(currency, f"{currency} ")
     return f"{symbol}{number_text} {currency}"
+
+
+def to_idr(amount: float | int, currency: str, rates: dict[str, float]) -> int:
+    return int(round(float(amount) * float(rates.get(currency, 1))))
 
 
 def strip_s2s(bank_name: str) -> str:
@@ -376,8 +422,8 @@ def show_history(client: BankClient, mode_label: str, bank_name: str, api_bank: 
             ref,
             kind,
             f"{dest_bank} ({dest_name})",
-            format_amount(amount, currency),
-            format_amount(total, currency),
+            format_currency_amount(amount, currency, bank_name),
+            format_currency_amount(total, currency, bank_name),
         ])
 
     for line in make_table_lines(headers, rows):
@@ -507,16 +553,49 @@ def transfer_flow(
     source_owner = str(source_profile.get("name") or "-")
     source_account = str(source_profile.get("account_number") or "-")
     source_api_bank = f"{source_bank_name} (S2S)" if source_is_s2s else source_bank_name
+    rates = client.get_rates()
 
     print()
     print(f"  Dari     : {source_mode_label} - {strip_s2s(source_bank_name)} - {source_owner} ({source_account})")
     print(f"  Ke       : {dest['mode_label']} - {strip_s2s(dest['bank_name'])} - {dest['name']} ({dest['account_number']})")
     print(f"  Saldo    : {format_rupiah(source_profile.get('balance', 0))}")
+    print(f"  Kurs     : 1 USD = {format_rupiah(rates['USD'])} | 1 EUR = {format_rupiah(rates['EUR'])}")
     print()
+
+    currency = "IDR"
+    while True:
+        raw_currency = ask("Mata uang [IDR/USD/EUR, Enter = IDR] (0/b = batal): ")
+        if raw_currency is None:
+            return "exit"
+        currency_input = raw_currency.strip().lower()
+        if currency_input in ("0", "b", "back", "batal"):
+            return "back"
+        if currency_input == "":
+            currency = "IDR"
+            break
+        currency_map = {
+            "1": "IDR",
+            "idr": "IDR",
+            "2": "USD",
+            "usd": "USD",
+            "3": "EUR",
+            "eur": "EUR",
+        }
+        if currency_input in currency_map:
+            currency = currency_map[currency_input]
+            break
+        print("  Mata uang tidak valid. Pilih IDR, USD, atau EUR.")
+
+    if currency == "IDR":
+        amount_example = "100000 / 100.000 / Rp 100.000"
+    elif currency == "USD":
+        amount_example = "100 / $100"
+    else:
+        amount_example = "100 / €100"
 
     amount: int | None = None
     while amount is None:
-        raw_amount = ask("Nominal transfer (IDR, contoh 100000 / 100.000 / Rp 100.000) [0/b = batal]: ")
+        raw_amount = ask(f"Nominal transfer ({currency}, contoh {amount_example}) [0/b = batal]: ")
         if raw_amount is None:
             return "exit"
         raw_amount = raw_amount.strip()
@@ -531,6 +610,9 @@ def transfer_flow(
             continue
         amount = int(digits)
 
+    rate = float(rates.get(currency, 1.0))
+    total_idr = to_idr(amount, currency, rates)
+
     print("\nMengecek saldo sumber...")
     try:
         latest_data = client.get_account(source_api_bank)
@@ -543,15 +625,20 @@ def transfer_flow(
         ask("Tekan Enter untuk kembali...")
         return "back"
 
-    if amount > source_balance:
+    if total_idr > source_balance:
         print()
         print("=" * 84)
         print("  SALDO TIDAK CUKUP")
         print("=" * 84)
         print(f"  Bank       : {source_mode_label} - {strip_s2s(source_bank_name)}")
         print(f"  Saldo      : {format_rupiah(source_balance)}")
-        print(f"  Transfer   : {format_rupiah(amount)}")
-        print(f"  Kurang     : {format_rupiah(amount - source_balance)}")
+        if currency == "IDR":
+            print(f"  Transfer   : {format_rupiah(total_idr)}")
+        else:
+            print(f"  Transfer   : {format_currency_amount(amount, currency, source_bank_name)}")
+            print(f"  Kurs       : 1 {currency} = {format_rupiah(rate)}")
+            print(f"  Konversi   : {format_rupiah(total_idr)}")
+        print(f"  Kurang     : {format_rupiah(total_idr - source_balance)}")
         print("=" * 84)
         ask("Tekan Enter untuk kembali...")
         return "back"
@@ -562,9 +649,13 @@ def transfer_flow(
     print("=" * 84)
     print(f"  Dari       : {source_mode_label} - {strip_s2s(source_bank_name)} - {source_owner} ({source_account})")
     print(f"  Ke         : {dest['mode_label']} - {strip_s2s(dest['bank_name'])} - {dest['name']} ({dest['account_number']})")
-    print(f"  Nominal    : {format_rupiah(amount)}")
-    print(f"  Biaya      : {format_rupiah(0)}")
-    print(f"  Total      : {format_rupiah(amount)}")
+    print(f"  Mata Uang  : {currency}")
+    print(f"  Nominal    : {format_currency_amount(amount, currency, source_bank_name)}")
+    if currency != "IDR":
+        print(f"  Kurs       : 1 {currency} = {format_rupiah(rate)}")
+        print(f"  Konversi   : {format_rupiah(total_idr)}")
+    print(f"  Biaya      : {format_currency_amount(0, currency, source_bank_name)}")
+    print(f"  Total      : {format_currency_amount(amount, currency, source_bank_name)}")
     print(f"  Saldo      : {format_rupiah(source_balance)}")
     print("=" * 84)
     while True:
@@ -588,6 +679,8 @@ def transfer_flow(
             amount=amount,
             sender_name=source_owner,
             sender_account=source_account,
+            currency=currency,
+            admin_fee=0,
         )
     except Exception as exc:
         print()
@@ -600,6 +693,8 @@ def transfer_flow(
         return "back"
 
     new_balance = result.get("newBalance", 0)
+    base_amount = result.get("amount", total_idr)
+    base_total = result.get("total", base_amount)
     print()
     print("=" * 84)
     print("  TRANSFER BERHASIL")
@@ -608,7 +703,13 @@ def transfer_flow(
     print(f"  Tanggal    : {result.get('date', '-')}")
     print(f"  Dari       : {source_mode_label} - {strip_s2s(source_bank_name)} - {source_owner} ({source_account})")
     print(f"  Ke         : {dest['mode_label']} - {strip_s2s(dest['bank_name'])} - {dest['name']} ({dest['account_number']})")
-    print(f"  Nominal    : {format_rupiah(amount)}")
+    print(f"  Mata Uang  : {currency}")
+    print(f"  Nominal    : {format_currency_amount(amount, currency, source_bank_name)}")
+    if currency != "IDR":
+        print(f"  Konversi   : {format_rupiah(base_amount)}")
+    print(f"  Total      : {format_currency_amount(amount, currency, source_bank_name)}")
+    if currency != "IDR":
+        print(f"  Total IDR  : {format_rupiah(base_total)}")
     print(f"  Sisa Saldo : {format_rupiah(new_balance)}")
     print("=" * 84)
     ask("Tekan Enter untuk kembali ke detail bank...")
