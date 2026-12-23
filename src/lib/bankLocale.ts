@@ -27,6 +27,32 @@ export const formatTransactionDate = (epochMs: number, bankName?: string): strin
   return new Date(epochMs).toLocaleString('id-ID');
 };
 
+export const formatTransactionDateInput = (value: string, bankName?: string): string => {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(trimmed);
+  if (!match) return trimmed;
+
+  const [, year, month, day, hour, minute, second = '00'] = match;
+
+  if (isDeutscheBank(bankName)) {
+    const dateForTz = new Date(`${year}-${month}-${day}T12:00:00Z`);
+    const tzParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Berlin',
+      timeZoneName: 'short',
+    }).formatToParts(dateForTz);
+    const tzLabel = tzParts.find((part) => part.type === 'timeZoneName')?.value || 'CET';
+    return `${day}/${month}/${year}, ${hour}:${minute}:${second} ${tzLabel}`;
+  }
+
+  const parsed = new Date(`${year}-${month}-${day}T${hour}:${minute}:${second}`);
+  if (Number.isNaN(parsed.getTime())) {
+    return `${day}/${month}/${year}, ${hour}.${minute}.${second}`;
+  }
+  return parsed.toLocaleString('id-ID');
+};
+
 export const resolveTransactionDisplayDate = (tx: {
   date: string;
   createdAt?: string;

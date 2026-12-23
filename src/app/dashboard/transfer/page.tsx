@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { transferFunds, getBankProfile, getLiveExchangeRates, getWibTime } from '@/app/actions';
 import { downloadReceiptJpg } from '@/lib/receiptJpg';
 import { CURRENCY_SYMBOLS, EXCHANGE_RATES, toIdr, formatCurrencyAmount, type CurrencyCode } from '@/lib/currency';
-import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
+import { isDeutscheBank, formatGermanDateTime, formatTransactionDateInput } from '@/lib/bankLocale';
 import Image from 'next/image';
 
 const getBankLogo = (bankName: string) => {
@@ -27,6 +27,7 @@ export default function TransferPage() {
     const [destinationName, setDestinationName] = useState('');
     const [amount, setAmount] = useState('');
     const [currency, setCurrency] = useState<CurrencyCode>('IDR');
+    const [dateTimeInput, setDateTimeInput] = useState('');
     const [rates, setRates] = useState<Record<CurrencyCode, number>>(EXCHANGE_RATES);
     const [adminFeeInput, setAdminFeeInput] = useState('');
     const [sourceBank, setSourceBank] = useState('');
@@ -63,7 +64,9 @@ export default function TransferPage() {
         const refNo = 'TRF-' + Math.random().toString().slice(2, 10);
         const isDeutsche = isDeutscheBank(sourceBank);
         let date: string;
-        if (isDeutsche) {
+        if (dateTimeInput.trim()) {
+            date = formatTransactionDateInput(dateTimeInput, sourceBank);
+        } else if (isDeutsche) {
             const time = await getWibTime();
             date = formatGermanDateTime(time.epochMs);
         } else {
@@ -113,6 +116,7 @@ export default function TransferPage() {
             setDestinationName('');
             setAmount('');
             setAdminFeeInput('');
+            setDateTimeInput('');
         } else {
             setStatus({ type: 'error', message: res.error || 'Transfer failed' });
         }
@@ -305,6 +309,21 @@ export default function TransferPage() {
                                 placeholder="e.g. John Doe"
                                 required
                             />
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-sm text-slate-300 font-medium pl-1">Tanggal &amp; Jam <span className="text-slate-500 font-normal">- Opsional</span></label>
+                            <input
+                                type="datetime-local"
+                                step={1}
+                                value={dateTimeInput}
+                                onChange={(e) => setDateTimeInput(e.target.value)}
+                                className="w-full glass-input rounded-xl py-3 px-4 text-sm"
+                                style={{ colorScheme: 'dark' }}
+                            />
+                            <p className="text-xs text-slate-500 pl-1">
+                                Kosongkan untuk mengikuti tanggal &amp; jam otomatis bank di halaman ini.
+                            </p>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
