@@ -12,11 +12,11 @@ const getBankLogo = (bankName: string) => {
     case 'bca': return '/logos/bca-2.png';
     case 'bni': return '/logos/bni.png';
     case 'bri': return '/logos/bri.webp';
-    case 'bsi': return '/logos/bsi.png';
+    case 'bank banten': return '/logos/bank-banten.png';
     case 'core bank': return '/logos/core-bank.png';
     case 'bank mandiri': return '/logos/mandiri.png';
     case 'deutsche bank': return '/logos/deutsche-bank.svg';
-    case 'ocbc': return '/logos/ocbc.png';
+    case 'bank jatim': return '/logos/bank-jatim.png';
     default: return '/logos/logo.svg';
   }
 };

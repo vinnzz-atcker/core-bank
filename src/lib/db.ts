@@ -72,8 +72,8 @@ const DEFAULT_DB: DbData = {
     { id: 'mandiri', name: 'Bank Mandiri', url: 'https://bankmandiri.co.id' },
     { id: 'bri', name: 'BRI', url: 'https://bri.co.id' },
     { id: 'bni', name: 'BNI', url: 'https://www.bni.co.id' },
-    { id: 'bsi', name: 'BSI', url: 'https://www.bankbsi.co.id' },
-    { id: 'ocbc', name: 'OCBC', url: 'https://www.ocbc.id' },
+    { id: 'bank-banten', name: 'Bank Banten', url: 'https://www.bankbanten.co.id' },
+    { id: 'bank-jatim', name: 'Bank Jatim', url: 'https://www.bankjatim.co.id' },
     { id: 'deutsche', name: 'Deutsche Bank', url: 'https://www.db.com' },
     { id: 'core-bank', name: 'Core Bank', url: 'https://www.bi.go.id' },
   ],
@@ -526,8 +526,8 @@ export const normalizeBankName = (raw?: string): string => {
   else if (lower === 'bca' || lower === 'bank bca') normalized = 'BCA';
   else if (lower === 'mandiri' || lower === 'bank mandiri' || lower === 'livin') normalized = 'Bank Mandiri';
   else if (lower === 'bni' || lower === 'bank bni' || lower === 'wondr') normalized = 'BNI';
-  else if (lower === 'bsi' || lower === 'bank bsi' || lower === 'bank syariah indonesia') normalized = 'BSI';
-  else if (lower === 'ocbc' || lower === 'bank ocbc' || lower === 'ocbc nisp') normalized = 'OCBC';
+  else if (lower === 'banten' || lower === 'bank banten' || lower === 'bsi') normalized = 'Bank Banten';
+  else if (lower === 'jatim' || lower === 'bank jatim' || lower === 'ocbc') normalized = 'Bank Jatim';
   else if (lower === 'deutsche' || lower === 'deutsche bank') normalized = 'Deutsche Bank';
   else if (lower === 'core' || lower === 'core bank' || lower === 'corebank') normalized = 'Core Bank';
   return hasS2s ? `${normalized} (S2S)` : normalized;

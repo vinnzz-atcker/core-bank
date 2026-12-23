@@ -13,11 +13,11 @@ const getBankLogo = (bankName: string) => {
         case 'bca': return '/logos/bca-2.png';
         case 'bni': return '/logos/bni.png';
         case 'bri': return '/logos/bri.webp';
-        case 'bsi': return '/logos/bsi.png';
+        case 'bank banten': return '/logos/bank-banten.png';
         case 'core bank': return '/logos/core-bank.png';
         case 'bank mandiri': return '/logos/mandiri.png';
         case 'deutsche bank': return '/logos/deutsche-bank.svg';
-        case 'ocbc': return '/logos/ocbc.png';
+        case 'bank jatim': return '/logos/bank-jatim.png';
         default: return '/logos/logo.svg';
     }
 };
@@ -271,16 +271,16 @@ export default function TransferPage() {
                                     <option value="Bank Mandiri">Bank Mandiri</option>
                                     <option value="BRI">BRI</option>
                                     <option value="BNI">BNI</option>
-                                    <option value="BSI">BSI</option>
-                                    <option value="OCBC">OCBC</option>
+                                    <option value="Bank Banten">Bank Banten</option>
+                                    <option value="Bank Jatim">Bank Jatim</option>
                                     <option value="Deutsche Bank">Deutsche Bank</option>
                                     <option value="Core Bank">Core Bank</option>
                                     <option value="BCA (S2S)">BCA (S2S)</option>
                                     <option value="Bank Mandiri (S2S)">Bank Mandiri (S2S)</option>
                                     <option value="BRI (S2S)">BRI (S2S)</option>
                                     <option value="BNI (S2S)">BNI (S2S)</option>
-                                    <option value="BSI (S2S)">BSI (S2S)</option>
-                                    <option value="OCBC (S2S)">OCBC (S2S)</option>
+                                    <option value="Bank Banten (S2S)">Bank Banten (S2S)</option>
+                                    <option value="Bank Jatim (S2S)">Bank Jatim (S2S)</option>
                                     <option value="Deutsche Bank (S2S)">Deutsche Bank (S2S)</option>
                                     <option value="Core Bank (S2S)">Core Bank (S2S)</option>
                                 </select>
