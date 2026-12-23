@@ -3,6 +3,7 @@ import {
   getNotificationsDb,
   markNotificationsReadDb,
   clearNotificationsDb,
+  deleteNotificationDb,
   normalizeBankName,
 } from '@/lib/db';
 import { checkMobileAuth, mobileJson, mobileOptions } from '@/lib/mobileCors';
@@ -47,8 +48,15 @@ export async function DELETE(req: NextRequest) {
   const authErr = checkMobileAuth(req);
   if (authErr) return authErr;
 
+  const id = req.nextUrl.searchParams.get('id');
   const rawBank = req.nextUrl.searchParams.get('bank') || 'BRI';
   const bank = normalizeBankName(rawBank) || 'BRI';
+
+  if (id) {
+    const deleted = await deleteNotificationDb(id, bank);
+    return mobileJson({ success: deleted, bank });
+  }
+
   await clearNotificationsDb(bank);
   return mobileJson({ success: true, bank });
 }

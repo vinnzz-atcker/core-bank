@@ -7,6 +7,7 @@ import {
   getBankNotifications,
   markBankNotificationsRead,
   clearBankNotifications,
+  deleteBankNotification,
 } from '@/app/actions';
 import type { BankNotification } from '@/lib/db';
 import { isDeutscheBank, formatGermanDateTime } from '@/lib/bankLocale';
@@ -47,6 +48,7 @@ export default function BankNotifications() {
   const [notifications, setNotifications] = useState<BankNotification[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [toast, setToast] = useState<BankNotification | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const shownIdsRef = useRef<Set<string>>(new Set());
   const latestTopIdRef = useRef<string | null>(null);
   const initializedRef = useRef<boolean>(false);
@@ -134,6 +136,18 @@ export default function BankNotifications() {
   const handleClear = async () => {
     await clearBankNotifications(bankName);
     setNotifications([]);
+  };
+
+  const handleDeleteOne = async (id: string) => {
+    if (deletingId) return;
+    setDeletingId(id);
+    const res = await deleteBankNotification(id, bankName);
+    if (res.success) {
+      setNotifications((prev) => prev.filter((n) => n.id !== id));
+      if (toast?.id === id) setToast(null);
+      shownIdsRef.current.delete(id);
+    }
+    setDeletingId(null);
   };
 
   return (
@@ -265,7 +279,7 @@ export default function BankNotifications() {
                       />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-start justify-between gap-2">
                         <span
                           className={`text-xs font-semibold ${
                             n.type === 'in' ? 'text-emerald-400' : 'text-red-400'
@@ -273,13 +287,26 @@ export default function BankNotifications() {
                         >
                           {n.title}
                         </span>
-                        <span
-                          className={`text-xs font-mono font-semibold ${
-                            n.type === 'in' ? 'text-emerald-300' : 'text-red-300'
-                          }`}
-                        >
-                          {n.type === 'in' ? '+' : '-'} Rp. {n.amount.toLocaleString(numberLocale)}
-                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`text-xs font-mono font-semibold ${
+                              n.type === 'in' ? 'text-emerald-300' : 'text-red-300'
+                            }`}
+                          >
+                            {n.type === 'in' ? '+' : '-'} Rp. {n.amount.toLocaleString(numberLocale)}
+                          </span>
+                          <button
+                            onClick={() => handleDeleteOne(n.id)}
+                            disabled={deletingId === n.id}
+                            title={isDeutsche ? 'Delete this notification' : 'Hapus notifikasi ini'}
+                            className="p-1 rounded-md text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <polyline points="3 6 5 6 21 6" />
+                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
                       <p className="text-xs text-slate-300 mt-0.5 leading-snug">{n.message}</p>
                       <div className="text-[10px] text-slate-500 mt-1">{resolveNotifDate(n, isDeutsche)}</div>

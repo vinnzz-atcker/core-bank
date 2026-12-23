@@ -21,6 +21,7 @@ import {
   getNotificationsDb,
   markNotificationsReadDb,
   clearNotificationsDb,
+  deleteNotificationDb,
   User,
 } from '@/lib/db';
 
@@ -329,6 +330,15 @@ export async function clearBankNotifications(bankName: string) {
   if (!session) return { success: false };
   await clearNotificationsDb(bankName);
   return { success: true };
+}
+
+export async function deleteBankNotification(id: string, bankName: string) {
+  const session = await getUserSession();
+  if (!session) return { success: false, error: 'Unauthorized' };
+  if (!id || !bankName) return { success: false, error: 'Invalid notification' };
+  const deleted = await deleteNotificationDb(id, bankName);
+  revalidatePath('/dashboard');
+  return { success: deleted };
 }
 
 export async function updateUserName(newName: string) {

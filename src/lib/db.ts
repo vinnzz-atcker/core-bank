@@ -33,6 +33,8 @@ export interface TransactionRecord {
   displayTotal?: number;
   date: string;
   createdAt: string;
+  forBank?: string;
+  direction?: 'in' | 'out';
 }
 
 export interface User {
@@ -308,18 +310,19 @@ export const getTransactionsDb = async (bankName?: string): Promise<TransactionR
   const db = await getDb();
   const list = db.transactions ?? [];
   if (bankName && bankName !== 'ALL') {
-    return list.filter((t) => t.sourceBank === bankName);
+    return list.filter((t) => (t.forBank ?? t.sourceBank) === bankName);
   }
   return list;
 };
 
 export const addTransactionDb = async (record: TransactionRecord): Promise<TransactionRecord> => {
+  const bankBucket = record.forBank ?? record.sourceBank;
   const sql = getSql();
   if (sql) {
     await ensureNeonTxTable(sql);
     await sql`
       INSERT INTO transactions_history (id, source_bank, record, created_at)
-      VALUES (${record.id}, ${record.sourceBank}, ${JSON.stringify(record)}::jsonb, ${record.createdAt}::timestamptz)
+      VALUES (${record.id}, ${bankBucket}, ${JSON.stringify(record)}::jsonb, ${record.createdAt}::timestamptz)
       ON CONFLICT (id) DO NOTHING
     `;
     return record;
@@ -364,7 +367,7 @@ export const clearTransactionsByBankDb = async (bankName?: string): Promise<void
   }
   const db = await getDb();
   if (!db.transactions) return;
-  db.transactions = db.transactions.filter((t) => t.sourceBank !== targetBank);
+  db.transactions = db.transactions.filter((t) => (t.forBank ?? t.sourceBank) !== targetBank);
   await saveDb(db);
 };
 
@@ -471,6 +474,26 @@ export const clearNotificationsDb = async (bankName: string): Promise<void> => {
   await saveDb(db);
 };
 
+export const deleteNotificationDb = async (id: string, bankName: string): Promise<boolean> => {
+  const sql = getSql();
+  if (sql) {
+    await ensureNeonNotifTable(sql);
+    await sql`DELETE FROM bank_notifications WHERE id = ${id} AND bank_name = ${bankName}`;
+    return true;
+  }
+  const db = await getDb();
+  if (!db.notifications) return false;
+  const before = db.notifications.length;
+  db.notifications = db.notifications.filter(
+    (n) => !(n.id === id && n.bankName === bankName)
+  );
+  if (db.notifications.length !== before) {
+    await saveDb(db);
+    return true;
+  }
+  return false;
+};
+
 export interface AtomicTransferInput {
   accountNumber: string;
   type: 'transfer' | 'remittance';
@@ -548,6 +571,7 @@ export const processTransferDb = async (
   const effectiveSenderAccount = input.senderAccount?.trim() || sourceProfile.account_number;
   const pendingNotifications: Omit<BankNotification, 'id' | 'read' | 'createdAt'>[] = [];
   let creditedInternalBank = false;
+  let creditedBank = '';
 
   // Credit destination internal bank if account number matches (checks both Global & S2S variants)
   if (destinationBank) {
@@ -577,6 +601,7 @@ export const processTransferDb = async (
             user.balance = nextDestBal;
           }
           creditedInternalBank = true;
+          creditedBank = candidateBank;
           const isEnglishDest = isDeutscheBank(candidateBank);
           pendingNotifications.push({
             bankName: candidateBank,
@@ -616,14 +641,17 @@ export const processTransferDb = async (
     date: input.date,
   });
 
+  const receiverBank = creditedInternalBank && creditedBank ? creditedBank : destinationBank;
+  const destinationBankLabel = input.country ? `${input.country} (Remittance)` : receiverBank;
+  const baseId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const txRecord: TransactionRecord = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    id: baseId,
     refNo: input.refNo,
     type: input.type,
     sourceBank,
     senderName: effectiveSenderName,
     senderAccount: effectiveSenderAccount,
-    destinationBank: input.country ? `${input.country} (Remittance)` : destinationBank,
+    destinationBank: destinationBankLabel || destinationBank,
     destination: input.destination,
     destinationName: input.destinationName,
     country: input.country,
@@ -636,13 +664,30 @@ export const processTransferDb = async (
     displayTotal: input.displayTotal,
     date: input.date,
     createdAt: new Date().toISOString(),
+    forBank: sourceBank,
+    direction: 'out',
   };
 
+  const recordsToStore: TransactionRecord[] = [txRecord];
+  if (receiverBank && receiverBank !== sourceBank) {
+    recordsToStore.push({
+      ...txRecord,
+      id: `${baseId}-in`,
+      destinationBank: destinationBankLabel || receiverBank,
+      adminFee: 0,
+      total: Math.round(input.baseAmount),
+      displayAdminFee: 0,
+      displayTotal: input.displayAmount ?? Math.round(input.baseAmount),
+      forBank: receiverBank,
+      direction: 'in',
+    });
+  }
+
   await saveDb(db);
-  await Promise.all([
-    addTransactionDb(txRecord),
-    ...pendingNotifications.map((n) => addNotificationDb(n)),
-  ]);
+  for (const record of recordsToStore) {
+    await addTransactionDb(record);
+  }
+  await Promise.all(pendingNotifications.map((n) => addNotificationDb(n)));
   return { success: true, newBalance: nextSourceBal, creditedInternalBank };
 };
 

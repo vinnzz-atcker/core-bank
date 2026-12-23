@@ -171,6 +171,7 @@ export default function HistoryPage() {
               const txIsDeutsche = isDeutscheBank(tx.sourceBank);
               const txNumberLocale = txIsDeutsche ? 'en-US' : 'id-ID';
               const txAmounts = resolveTransactionAmounts(tx);
+              const isIncoming = tx.direction === 'in';
               return (
               <div
                 key={tx.id}
@@ -202,10 +203,10 @@ export default function HistoryPage() {
 
                 <div className="flex flex-wrap items-center justify-between lg:justify-end gap-3 shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-800/60">
                   <div className="text-left lg:text-right">
-                    <div className="text-sm md:text-base font-semibold text-red-400 font-mono whitespace-nowrap">
-                      - {formatCurrencyAmount(txAmounts.total, txAmounts.currency, txNumberLocale)}
+                    <div className={`text-sm md:text-base font-semibold font-mono whitespace-nowrap ${isIncoming ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {isIncoming ? '+' : '-'} {formatCurrencyAmount(txAmounts.total, txAmounts.currency, txNumberLocale)}
                     </div>
-                    {txAmounts.adminFee > 0 && (
+                    {!isIncoming && txAmounts.adminFee > 0 && (
                       <div className="text-[11px] text-slate-500">
                         {txIsDeutsche ? 'Includes admin fee' : 'Termasuk biaya admin'} {formatCurrencyAmount(txAmounts.adminFee, txAmounts.currency, txNumberLocale)}
                       </div>
