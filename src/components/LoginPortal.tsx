@@ -79,6 +79,22 @@ export default function LoginPortal({
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-blue-600 rounded-full blur-[120px] opacity-20"></div>
         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-emerald-500 rounded-full blur-[120px] opacity-20"></div>
 
+        {/* Top-Left Brand Logo */}
+        <div className="fixed top-4 left-4 md:top-8 md:left-8 z-50 inline-flex items-center space-x-3">
+          <Image
+            src="/logos/core-bank-icon.png"
+            alt="Core Bank"
+            width={44}
+            height={44}
+            unoptimized
+            className="w-10 h-10 md:w-11 md:h-11 object-contain drop-shadow-[0_0_16px_rgba(34,211,238,0.45)]"
+          />
+          <div className="text-left">
+            <div className="text-base md:text-lg font-bold tracking-tight text-white leading-tight">Core Bank</div>
+            <div className="text-[9px] md:text-[10px] tracking-[0.2em] text-cyan-400 uppercase font-medium">Global Banking Database</div>
+          </div>
+        </div>
+
         {/* Top-Right Switcher Button */}
         <div className="fixed top-4 right-4 md:top-8 md:right-8 z-50">
           <Link
@@ -89,22 +105,8 @@ export default function LoginPortal({
           </Link>
         </div>
 
-        <div className="z-10 w-full max-w-4xl flex flex-col items-center space-y-8 animate-in fade-in zoom-in duration-500">
-          <div className="text-center space-y-3 flex flex-col items-center">
-            <div className="inline-flex items-center space-x-4 mb-1">
-              <Image
-                src="/logos/core-bank-icon.png"
-                alt="Core Bank"
-                width={72}
-                height={72}
-                unoptimized
-                className="w-14 h-14 md:w-16 md:h-16 object-contain drop-shadow-[0_0_20px_rgba(34,211,238,0.5)]"
-              />
-              <div className="text-left">
-                <div className="text-2xl md:text-3xl font-bold tracking-tight text-white leading-tight">Core Bank</div>
-                <div className="text-[11px] md:text-xs tracking-[0.22em] text-cyan-400 uppercase font-medium">Global Banking Database</div>
-              </div>
-            </div>
+        <div className="z-10 w-full max-w-4xl flex flex-col items-center space-y-8 animate-in fade-in zoom-in duration-500 pt-14 md:pt-0">
+          <div className="text-center space-y-2">
             <h1 className="text-2xl md:text-3xl font-light bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
               {isS2s ? 'Server to Server' : 'Login Global Server successful!'}
             </h1>
