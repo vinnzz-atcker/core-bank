@@ -90,7 +90,21 @@ export default function LoginPortal({
         </div>
 
         <div className="z-10 w-full max-w-4xl flex flex-col items-center space-y-8 animate-in fade-in zoom-in duration-500">
-          <div className="text-center space-y-2">
+          <div className="text-center space-y-3 flex flex-col items-center">
+            <div className="inline-flex items-center space-x-3 bg-slate-900/70 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-xl mb-1">
+              <Image
+                src="/logos/core-bank-icon.png"
+                alt="Core Bank"
+                width={40}
+                height={40}
+                unoptimized
+                className="w-10 h-10 object-contain drop-shadow-[0_0_12px_rgba(34,211,238,0.45)]"
+              />
+              <div className="text-left">
+                <div className="text-base font-bold tracking-tight text-white leading-tight">Core Bank</div>
+                <div className="text-[10px] tracking-widest text-cyan-400 uppercase font-medium">Global Banking Database</div>
+              </div>
+            </div>
             <h1 className="text-3xl font-light text-emerald-400">
               {isS2s ? 'Server to Server' : 'Login Global Server successful!'}
             </h1>
@@ -139,8 +153,8 @@ export default function LoginPortal({
         <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 to-emerald-500"></div>
 
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-slate-800/80 border border-slate-700 mb-4 overflow-hidden p-2 shadow-lg">
-            <Image src="/logos/bi-2.png" alt="Bank Indonesia" width={64} height={64} className="object-contain w-full h-full" />
+          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 mb-4 overflow-hidden p-2.5 shadow-lg">
+            <Image src="/logos/core-bank-icon.png" alt="Core Bank" width={64} height={64} unoptimized className="object-contain w-full h-full drop-shadow-[0_0_10px_rgba(34,211,238,0.35)]" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Global Server</h1>
           <p className="text-slate-400 text-sm mt-2">Enter your credentials to access the system</p>
