@@ -2,10 +2,10 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Global Server',
+  title: 'Core Bank - Database Banking',
   description: 'Modern Global Server Simulation Web App with Glassmorphism',
   icons: {
-    icon: '/logos/bi.png',
+    icon: '/logos/core-bank-icon.png',
   },
 };
 
