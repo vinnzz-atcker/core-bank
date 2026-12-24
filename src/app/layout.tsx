@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   title: 'Core Bank - Database Banking',
   description: 'Modern Global Server Simulation Web App with Glassmorphism',
   icons: {
-    icon: '/logos/core-bank-icon.png',
+    icon: '/logos/core-bank-icon.png?v=2',
   },
 };
 
