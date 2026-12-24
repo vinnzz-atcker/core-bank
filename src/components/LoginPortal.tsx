@@ -91,24 +91,24 @@ export default function LoginPortal({
 
         <div className="z-10 w-full max-w-4xl flex flex-col items-center space-y-8 animate-in fade-in zoom-in duration-500">
           <div className="text-center space-y-3 flex flex-col items-center">
-            <div className="inline-flex items-center space-x-3 bg-slate-900/70 backdrop-blur-md border border-slate-700/60 rounded-2xl px-4 py-2.5 shadow-xl mb-1">
+            <div className="inline-flex items-center space-x-4 mb-1">
               <Image
                 src="/logos/core-bank-icon.png"
                 alt="Core Bank"
-                width={40}
-                height={40}
+                width={72}
+                height={72}
                 unoptimized
-                className="w-10 h-10 object-contain drop-shadow-[0_0_12px_rgba(34,211,238,0.45)]"
+                className="w-14 h-14 md:w-16 md:h-16 object-contain drop-shadow-[0_0_20px_rgba(34,211,238,0.5)]"
               />
               <div className="text-left">
-                <div className="text-base font-bold tracking-tight text-white leading-tight">Core Bank</div>
-                <div className="text-[10px] tracking-widest text-cyan-400 uppercase font-medium">Global Banking Database</div>
+                <div className="text-2xl md:text-3xl font-bold tracking-tight text-white leading-tight">Core Bank</div>
+                <div className="text-[11px] md:text-xs tracking-[0.22em] text-cyan-400 uppercase font-medium">Global Banking Database</div>
               </div>
             </div>
-            <h1 className="text-3xl font-light text-emerald-400">
+            <h1 className="text-2xl md:text-3xl font-light bg-gradient-to-r from-cyan-400 via-blue-400 to-purple-400 bg-clip-text text-transparent">
               {isS2s ? 'Server to Server' : 'Login Global Server successful!'}
             </h1>
-            <p className="text-slate-400 text-lg">System connected to external banking networks.</p>
+            <p className="text-slate-400 text-base md:text-lg">System connected to external banking networks.</p>
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 w-full">
@@ -134,7 +134,7 @@ export default function LoginPortal({
               localStorage.setItem('selectedBank', isS2s ? 'Core Bank (S2S)' : 'Core Bank');
               router.push('/dashboard');
             }}
-            className="mt-8 px-8 py-3 glass-button-emerald rounded-full font-semibold flex items-center space-x-2 group"
+            className="mt-8 px-8 py-3 rounded-full font-semibold flex items-center space-x-2 group bg-gradient-to-r from-cyan-500 via-blue-500 to-purple-500 hover:from-cyan-400 hover:via-blue-400 hover:to-purple-400 text-white shadow-lg shadow-cyan-500/25 transition-all duration-300 cursor-pointer"
           >
             <span>Enter Dashboard</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="group-hover:translate-x-1 transition-transform"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
@@ -153,8 +153,8 @@ export default function LoginPortal({
         <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-blue-500 to-emerald-500"></div>
 
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700 mb-4 overflow-hidden p-2.5 shadow-lg">
-            <Image src="/logos/core-bank-icon.png" alt="Core Bank" width={64} height={64} unoptimized className="object-contain w-full h-full drop-shadow-[0_0_10px_rgba(34,211,238,0.35)]" />
+          <div className="inline-flex items-center justify-center w-20 h-20 mb-3">
+            <Image src="/logos/core-bank-icon.png" alt="Core Bank" width={80} height={80} unoptimized className="object-contain w-full h-full drop-shadow-[0_0_16px_rgba(34,211,238,0.45)]" />
           </div>
           <h1 className="text-2xl font-semibold tracking-tight">Global Server</h1>
           <p className="text-slate-400 text-sm mt-2">Enter your credentials to access the system</p>
